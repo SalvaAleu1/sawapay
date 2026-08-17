@@ -143,12 +143,15 @@ async function checkDailyPersonalLimit(
   const account = await tx.personalAccount.findUnique({ where: { userId } });
   if (!account) return; // business accounts have no fixed limit (spec section 5)
 
+  const wallet = await tx.wallet.findUnique({ where: { userId } });
+  if (!wallet) return;
+
   const since = new Date();
   since.setHours(0, 0, 0, 0);
 
   const todaysDebits = await tx.ledgerEntry.aggregate({
     where: {
-      wallet: { userId },
+      walletId: wallet.id,
       direction: "DEBIT",
       createdAt: { gte: since }
     },
