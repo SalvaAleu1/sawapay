@@ -1,0 +1,178 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/db";
+import { requireUser } from "@/lib/session";
+import { verifyPassword, hashPin, verifyPin, isValidFourDigitPin } from "@/lib/password";
+import { transferFunds, payMerchant, LedgerError } from "@/lib/ledger";
+import { initiateDeposit } from "@/lib/deposits";
+import { initiateWithdrawal } from "@/lib/withdrawals";
+import { sendMoneySchema, payMerchantSchema, depositSchema, withdrawalSchema, setPinSchema } from "@/lib/validation";
+import { writeAuditLog } from "@/lib/audit";
+
+export interface FormState {
+  error?: string;
+  success?: string;
+}
+
+async function assertPin(userId: string, pin: string) {
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  if (!user.transactionPinHash) {
+    throw new LedgerError("PIN_NOT_SET", "Set a transaction PIN in Settings before sending money.");
+  }
+  if (user.pinLockedUntil && user.pinLockedUntil > new Date()) {
+    throw new LedgerError("PIN_LOCKED", "Too many incorrect PIN attempts. Try again later or contact support.");
+  }
+  const ok = await verifyPin(pin, user.transactionPinHash);
+  if (!ok) {
+    const attempts = user.pinFailedAttempts + 1;
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        pinFailedAttempts: attempts,
+        pinLockedUntil: attempts >= 5 ? new Date(Date.now() + 15 * 60 * 1000) : user.pinLockedUntil
+      }
+    });
+    throw new LedgerError("INVALID_PIN", "Incorrect transaction PIN.");
+  }
+  if (user.pinFailedAttempts > 0) {
+    await prisma.user.update({ where: { id: userId }, data: { pinFailedAttempts: 0, pinLockedUntil: null } });
+  }
+}
+
+export async function sendMoneyAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const parsed = sendMoneySchema.safeParse({
+    recipientAccountNumber: formData.get("recipientAccountNumber"),
+    amount: formData.get("amount"),
+    currencyCode: formData.get("currencyCode"),
+    description: formData.get("description") || undefined,
+    pin: formData.get("pin"),
+    isCrossBorder: formData.get("isCrossBorder") === "on"
+  });
+  if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid input" };
+
+  try {
+    await assertPin(user.id, parsed.data.pin);
+    const result = await transferFunds({
+      senderUserId: user.id,
+      recipientAccountNumber: parsed.data.recipientAccountNumber,
+      currencyCode: parsed.data.currencyCode,
+      amount: parsed.data.amount,
+      description: parsed.data.description,
+      isCrossBorder: parsed.data.isCrossBorder
+    });
+    revalidatePath("/dashboard");
+    return { success: `Sent. Reference ${result.reference}.` };
+  } catch (err) {
+    if (err instanceof LedgerError) return { error: err.message };
+    console.error(err);
+    return { error: "Something went wrong. Please try again." };
+  }
+}
+
+export async function payMerchantAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const parsed = payMerchantSchema.safeParse({
+    merchantCode: formData.get("merchantCode"),
+    amount: formData.get("amount"),
+    currencyCode: formData.get("currencyCode"),
+    description: formData.get("description") || undefined,
+    pin: formData.get("pin")
+  });
+  if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid input" };
+
+  try {
+    await assertPin(user.id, parsed.data.pin);
+    const result = await payMerchant({
+      payerUserId: user.id,
+      merchantCode: parsed.data.merchantCode,
+      currencyCode: parsed.data.currencyCode,
+      amount: parsed.data.amount,
+      description: parsed.data.description
+    });
+    revalidatePath("/dashboard");
+    return { success: `Payment sent. Reference ${result.reference}.` };
+  } catch (err) {
+    if (err instanceof LedgerError) return { error: err.message };
+    console.error(err);
+    return { error: "Something went wrong. Please try again." };
+  }
+}
+
+export async function depositAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const parsed = depositSchema.safeParse({
+    amount: formData.get("amount"),
+    currencyCode: formData.get("currencyCode"),
+    channel: formData.get("channel"),
+    providerKey: formData.get("providerKey") || undefined,
+    payerMsisdnOrAccount: formData.get("payerMsisdnOrAccount") || undefined
+  });
+  if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid input" };
+
+  try {
+    const result = await initiateDeposit({ userId: user.id, ...parsed.data });
+    return {
+      success:
+        result.status === "PENDING"
+          ? `Deposit request created (reference ${result.reference}). It will complete once the provider confirms the payment.`
+          : `Deposit request created (reference ${result.reference}).`
+    };
+  } catch (err) {
+    if (err instanceof LedgerError) return { error: err.message };
+    if (err instanceof Error) return { error: err.message };
+    return { error: "Something went wrong. Please try again." };
+  }
+}
+
+export async function withdrawAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const parsed = withdrawalSchema.safeParse({
+    amount: formData.get("amount"),
+    currencyCode: formData.get("currencyCode"),
+    channel: formData.get("channel"),
+    destinationDetail: formData.get("destinationDetail"),
+    providerKey: formData.get("providerKey") || undefined,
+    pin: formData.get("pin")
+  });
+  if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid input" };
+
+  try {
+    await assertPin(user.id, parsed.data.pin);
+    const result = await initiateWithdrawal({ userId: user.id, ...parsed.data });
+    revalidatePath("/dashboard");
+    return { success: `Withdrawal request created (reference ${result.reference}). Status: ${result.status}.` };
+  } catch (err) {
+    if (err instanceof LedgerError) return { error: err.message };
+    if (err instanceof Error) return { error: err.message };
+    return { error: "Something went wrong. Please try again." };
+  }
+}
+
+export async function setPinAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const parsed = setPinSchema.safeParse({
+    pin: formData.get("pin"),
+    currentPassword: formData.get("currentPassword")
+  });
+  if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid input" };
+  if (!isValidFourDigitPin(parsed.data.pin)) return { error: "PIN must be exactly 4 digits." };
+
+  const fullUser = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+  const ok = await verifyPassword(parsed.data.currentPassword, fullUser.passwordHash);
+  if (!ok) return { error: "Incorrect password." };
+
+  if (fullUser.transactionPinHash) {
+    return {
+      error:
+        "You already have a transaction PIN set. To change it, contact SawaPay support for identity verification — PIN changes are not self-service."
+    };
+  }
+
+  const pinHash = await hashPin(parsed.data.pin);
+  await prisma.user.update({ where: { id: user.id }, data: { transactionPinHash: pinHash } });
+  await writeAuditLog({ actorType: "user", actorId: user.id, action: "pin.set" });
+
+  return { success: "Transaction PIN set." };
+}

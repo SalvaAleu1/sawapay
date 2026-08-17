@@ -1,0 +1,632 @@
+// ============================================================
+// SawaPay — Prisma schema
+// The database is the single source of truth for every balance.
+// No balance is ever computed or trusted from client input.
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ---------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------
+
+enum AccountType {
+  PERSONAL
+  BUSINESS
+}
+
+enum AccountStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  RESTRICTED
+  SUSPENDED
+  CLOSED
+}
+
+enum KycStatus {
+  NOT_STARTED
+  PENDING
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  REQUIRES_MORE_INFO
+  SUSPENDED
+}
+
+enum TransactionType {
+  TRANSFER
+  MERCHANT_PAYMENT
+  DEPOSIT
+  WITHDRAWAL
+  FEE
+  EXCHANGE
+  REVERSAL
+  ADJUSTMENT
+}
+
+enum TransactionStatus {
+  CREATED
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  REVERSED
+  CANCELLED
+}
+
+enum LedgerDirection {
+  DEBIT
+  CREDIT
+}
+
+enum ProviderKind {
+  MOBILE_MONEY
+  BANK
+  CARD
+}
+
+enum ProviderStatus {
+  NOT_CONFIGURED
+  SANDBOX
+  LIVE
+  DISABLED
+}
+
+enum WebhookEventStatus {
+  PENDING
+  DELIVERED
+  FAILED
+  RETRYING
+}
+
+enum ApplicationEnvironment {
+  SANDBOX
+  PRODUCTION
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  SUPPORT_ADMIN
+  COMPLIANCE_ADMIN
+}
+
+enum SupportTicketStatus {
+  OPEN
+  PENDING_USER
+  PENDING_ADMIN
+  RESOLVED
+  CLOSED
+}
+
+// ---------------------------------------------------------------
+// Identity & accounts
+// ---------------------------------------------------------------
+
+model User {
+  id                  String        @id @default(cuid())
+  email               String        @unique
+  phone               String?       @unique
+  passwordHash        String
+  fullName            String
+  accountType         AccountType   @default(PERSONAL)
+  status              AccountStatus @default(PENDING_VERIFICATION)
+  emailVerifiedAt     DateTime?
+  phoneVerifiedAt     DateTime?
+  transactionPinHash  String?
+  pinFailedAttempts   Int           @default(0)
+  pinLockedUntil      DateTime?
+  twoFactorEnabled    Boolean       @default(false)
+  twoFactorSecret     String?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  personalAccount PersonalAccount?
+  businessAccount BusinessAccount?
+  kycSubmissions  KycSubmission[]
+  sessions        Session[]
+  notifications   Notification[]
+  securityEvents  SecurityEvent[]
+  supportTickets  SupportTicket[]
+  developer       Developer?
+  wallets         Wallet[]
+
+  @@index([status])
+}
+
+model PersonalAccount {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountNumber String   @unique // e.g. SP100001
+  dailyLimitUsdEquivalent Decimal @default(10000) @db.Decimal(18, 2)
+  createdAt     DateTime @default(now())
+
+  @@index([accountNumber])
+}
+
+model BusinessAccount {
+  id                  String        @id @default(cuid())
+  userId              String        @unique
+  user                User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  merchantCode        String        @unique // e.g. SPM10001
+  legalBusinessName   String
+  tradingName         String?
+  registrationNumber  String?
+  businessAddress     String?
+  kybStatus           KycStatus     @default(NOT_STARTED)
+  createdAt           DateTime      @default(now())
+
+  merchantPayments MerchantPayment[]
+  paymentLinks     PaymentLink[]
+  checkoutSessions CheckoutSession[]
+
+  @@index([merchantCode])
+}
+
+model KycSubmission {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status         KycStatus @default(PENDING)
+  dateOfBirth    DateTime?
+  nationality    String?
+  idType         String?
+  idNumber       String?
+  addressLine    String?
+  reviewedByAdminId String?
+  reviewedByAdmin AdminUser? @relation(fields: [reviewedByAdminId], references: [id])
+  reviewNotes    String?
+  submittedAt    DateTime  @default(now())
+  reviewedAt     DateTime?
+
+  documents KycDocument[]
+
+  @@index([userId])
+  @@index([status])
+}
+
+model KycDocument {
+  id              String        @id @default(cuid())
+  kycSubmissionId String
+  kycSubmission   KycSubmission @relation(fields: [kycSubmissionId], references: [id], onDelete: Cascade)
+  documentType    String // passport, national_id, business_registration, selfie, ...
+  storageKey      String // pointer into configured object storage — never store raw files in DB
+  uploadedAt      DateTime      @default(now())
+}
+
+// ---------------------------------------------------------------
+// Currency & wallet
+// ---------------------------------------------------------------
+
+model Currency {
+  code        String   @id // ISO-like code: SSP, UGX, KES, TZS, RWF, BIF, CDF, SOS, USD
+  name        String
+  symbol      String
+  decimals    Int      @default(2)
+  isActive    Boolean  @default(true)
+  isSettlement Boolean @default(false) // true for USD
+  createdAt   DateTime @default(now())
+
+  exchangeRatesAsBase  ExchangeRate[] @relation("BaseCurrency")
+  exchangeRatesAsQuote ExchangeRate[] @relation("QuoteCurrency")
+  walletBalances       WalletBalance[]
+  transactions         Transaction[]
+}
+
+// Rate to convert 1 unit of baseCurrency into quoteCurrency.
+// Only admins may write to this table; every write is audited.
+model ExchangeRate {
+  id              String   @id @default(cuid())
+  baseCurrencyCode  String
+  baseCurrency      Currency @relation("BaseCurrency", fields: [baseCurrencyCode], references: [code])
+  quoteCurrencyCode String
+  quoteCurrency     Currency @relation("QuoteCurrency", fields: [quoteCurrencyCode], references: [code])
+  buyRate         Decimal  @db.Decimal(24, 8) // rate SawaPay buys base currency at
+  sellRate        Decimal  @db.Decimal(24, 8) // rate SawaPay sells base currency at
+  isActive        Boolean  @default(true)
+  setByAdminId    String
+  setByAdmin      AdminUser @relation(fields: [setByAdminId], references: [id])
+  createdAt       DateTime @default(now())
+
+  @@unique([baseCurrencyCode, quoteCurrencyCode, createdAt])
+  @@index([baseCurrencyCode, quoteCurrencyCode, isActive])
+}
+
+model Wallet {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  balances WalletBalance[]
+
+  @@unique([userId])
+}
+
+// One row per (wallet, currency). `balance` is authoritative and is
+// only ever mutated inside a database transaction alongside matching
+// LedgerEntry rows — see src/lib/ledger.ts.
+model WalletBalance {
+  id           String   @id @default(cuid())
+  walletId     String
+  wallet       Wallet   @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  currencyCode String
+  currency     Currency @relation(fields: [currencyCode], references: [code])
+  balance      Decimal  @default(0) @db.Decimal(24, 8)
+  updatedAt    DateTime @updatedAt
+
+  @@unique([walletId, currencyCode])
+}
+
+// Immutable double-entry ledger. Rows are never updated or deleted.
+model LedgerEntry {
+  id            String          @id @default(cuid())
+  transactionId String
+  transaction   Transaction     @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  walletId      String
+  currencyCode  String
+  direction     LedgerDirection
+  amount        Decimal         @db.Decimal(24, 8)
+  balanceAfter  Decimal         @db.Decimal(24, 8)
+  createdAt     DateTime        @default(now())
+
+  @@index([walletId, createdAt])
+  @@index([transactionId])
+}
+
+// ---------------------------------------------------------------
+// Transactions
+// ---------------------------------------------------------------
+
+model Transaction {
+  id                String            @id @default(cuid())
+  reference         String            @unique // public-facing unique reference, e.g. SPX-XXXXXXXX
+  idempotencyKey    String?           @unique
+  type              TransactionType
+  status            TransactionStatus @default(CREATED)
+  currencyCode      String
+  currency          Currency          @relation(fields: [currencyCode], references: [code])
+  amount            Decimal           @db.Decimal(24, 8)
+  feeAmount         Decimal           @default(0) @db.Decimal(24, 8)
+  exchangeRateUsed  Decimal?          @db.Decimal(24, 8)
+  description       String?
+
+  senderUserId      String?
+  recipientUserId   String?
+  merchantAccountId String?
+
+  providerKind      ProviderKind?
+  providerReference String?
+
+  failureReason     String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  completedAt       DateTime?
+
+  ledgerEntries LedgerEntry[]
+  webhookEvents WebhookEvent[]
+  merchantPayment MerchantPayment?
+  deposit         Deposit?
+  withdrawal      Withdrawal?
+
+  @@index([senderUserId, createdAt])
+  @@index([recipientUserId, createdAt])
+  @@index([status])
+  @@index([type])
+}
+
+model MerchantPayment {
+  id             String      @id @default(cuid())
+  transactionId  String      @unique
+  transaction    Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  businessAccountId String
+  businessAccount BusinessAccount @relation(fields: [businessAccountId], references: [id])
+  payerUserId    String
+  netSettlement  Decimal     @db.Decimal(24, 8)
+  createdAt      DateTime    @default(now())
+}
+
+model Deposit {
+  id                String            @id @default(cuid())
+  transactionId     String            @unique
+  transaction       Transaction       @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  userId            String
+  channel           String // mobile_money, bank, other
+  providerKind      ProviderKind?
+  providerReference String?
+  status            TransactionStatus @default(PENDING)
+  createdAt         DateTime          @default(now())
+
+  @@index([userId])
+}
+
+model Withdrawal {
+  id                String            @id @default(cuid())
+  transactionId     String            @unique
+  transaction       Transaction       @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  userId            String
+  channel           String // mobile_money_vendor, bank, agent
+  destinationDetail String // masked/last4 style detail, never full account numbers in plaintext
+  providerKind      ProviderKind?
+  providerReference String?
+  status            TransactionStatus @default(PENDING)
+  createdAt         DateTime          @default(now())
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------
+// Vendors / agents (schema-level scaffold for the agent network)
+// ---------------------------------------------------------------
+
+model Agent {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  agentCode    String   @unique
+  status       AccountStatus @default(PENDING_VERIFICATION)
+  operationalArea String?
+  createdAt    DateTime @default(now())
+}
+
+// ---------------------------------------------------------------
+// Payment providers
+// ---------------------------------------------------------------
+
+model PaymentProviderConfig {
+  id          String         @id @default(cuid())
+  key         String         @unique // e.g. "mtn_momo", "bank_generic"
+  kind        ProviderKind
+  displayName String
+  status      ProviderStatus @default(NOT_CONFIGURED)
+  updatedAt   DateTime       @updatedAt
+}
+
+// ---------------------------------------------------------------
+// Notifications / support / security
+// ---------------------------------------------------------------
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category  String
+  title     String
+  body      String
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model SecurityEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventType String // login, login_failed, pin_failed, password_changed, device_new, ...
+  ipAddress String?
+  userAgent String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  userAgent String?
+  ipAddress String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model SupportTicket {
+  id          String              @id @default(cuid())
+  userId      String
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category    String
+  subject     String
+  status      SupportTicketStatus @default(OPEN)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  messages SupportTicketMessage[]
+}
+
+model SupportTicketMessage {
+  id             String        @id @default(cuid())
+  ticketId       String
+  ticket         SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorType     String // user, admin, ai
+  authorId       String?
+  body           String
+  createdAt      DateTime      @default(now())
+}
+
+// ---------------------------------------------------------------
+// Admin & audit
+// ---------------------------------------------------------------
+
+model AdminUser {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  fullName     String
+  role         AdminRole @default(SUPPORT_ADMIN)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+
+  kycReviews     KycSubmission[]
+  exchangeRates  ExchangeRate[]
+  auditLogs      AuditLog[]
+}
+
+// Never editable or deletable at the application layer.
+model AuditLog {
+  id          String    @id @default(cuid())
+  actorType   String // admin, user, system, api
+  actorId     String?
+  adminUserId String?
+  adminUser   AdminUser? @relation(fields: [adminUserId], references: [id])
+  action      String
+  targetType  String?
+  targetId    String?
+  metadata    Json?
+  createdAt   DateTime  @default(now())
+
+  @@index([action, createdAt])
+  @@index([targetType, targetId])
+}
+
+// ---------------------------------------------------------------
+// Developer platform
+// ---------------------------------------------------------------
+
+model Developer {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  applications Application[]
+}
+
+model Application {
+  id          String   @id @default(cuid())
+  developerId String
+  developer   Developer @relation(fields: [developerId], references: [id], onDelete: Cascade)
+  name        String
+  status      String   @default("active")
+  createdAt   DateTime @default(now())
+
+  apiKeys          ApiKey[]
+  webhookEndpoints WebhookEndpoint[]
+  checkoutSessions CheckoutSession[]
+
+  @@index([developerId])
+}
+
+// The secret is only ever shown once at creation time; only its hash
+// and a short non-sensitive prefix are persisted.
+model ApiKey {
+  id            String                 @id @default(cuid())
+  applicationId String
+  application   Application            @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  environment   ApplicationEnvironment
+  keyPrefix     String // e.g. sk_live_ab12 — safe to display
+  secretHash    String
+  scopes        String[]
+  lastUsedAt    DateTime?
+  revokedAt     DateTime?
+  createdAt     DateTime               @default(now())
+
+  @@index([applicationId])
+  @@index([keyPrefix])
+}
+
+model WebhookEndpoint {
+  id            String      @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  url           String
+  signingSecret String
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+
+  events WebhookEvent[]
+  deliveries WebhookDelivery[]
+}
+
+model WebhookEvent {
+  id            String              @id @default(cuid())
+  endpointId    String
+  endpoint      WebhookEndpoint     @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  transactionId String?
+  transaction   Transaction?        @relation(fields: [transactionId], references: [id])
+  eventType     String // payment.completed, transfer.failed, ...
+  payload       Json
+  status        WebhookEventStatus  @default(PENDING)
+  createdAt     DateTime            @default(now())
+
+  deliveries WebhookDelivery[]
+}
+
+model WebhookDelivery {
+  id           String          @id @default(cuid())
+  eventId      String
+  event        WebhookEvent    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  endpointId   String
+  endpoint     WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  attemptNumber Int
+  httpStatus   Int?
+  succeeded    Boolean         @default(false)
+  responseBody String?
+  attemptedAt  DateTime        @default(now())
+}
+
+model PaymentLink {
+  id                String   @id @default(cuid())
+  businessAccountId String
+  businessAccount   BusinessAccount @relation(fields: [businessAccountId], references: [id], onDelete: Cascade)
+  slug              String   @unique
+  title             String
+  amount            Decimal  @db.Decimal(24, 8)
+  currencyCode      String
+  description       String?
+  isActive          Boolean  @default(true)
+  expiresAt         DateTime?
+  createdAt         DateTime @default(now())
+}
+
+model CheckoutSession {
+  id                String   @id @default(cuid())
+  applicationId     String?
+  application       Application? @relation(fields: [applicationId], references: [id])
+  businessAccountId String
+  businessAccount   BusinessAccount @relation(fields: [businessAccountId], references: [id], onDelete: Cascade)
+  amount            Decimal  @db.Decimal(24, 8)
+  currencyCode      String
+  status            TransactionStatus @default(CREATED)
+  successUrl        String?
+  cancelUrl         String?
+  transactionId     String?  @unique
+  createdAt         DateTime @default(now())
+  expiresAt         DateTime
+}
+
+// Atomic counters used to allocate collision-resistant account
+// numbers / merchant codes. Incremented via a single UPDATE ...
+// RETURNING statement so concurrent signups never collide.
+model SequenceCounter {
+  id    String @id // "personal_account_number" | "business_merchant_code"
+  value Int    @default(100000)
+}
+
+// ---------------------------------------------------------------
+// Idempotency (generic, for /api/v1 requests)
+// ---------------------------------------------------------------
+
+model IdempotencyRecord {
+  id             String   @id @default(cuid())
+  key            String
+  applicationId  String?
+  endpoint       String
+  requestHash    String
+  responseBody   Json?
+  responseStatus Int?
+  createdAt      DateTime @default(now())
+
+  @@unique([key, endpoint, applicationId])
+}
