@@ -3,6 +3,8 @@ import { authenticateApiRequest } from "@/lib/apiAuth";
 import { prisma } from "@/lib/db";
 import { apiSuccess, handleApiError } from "@/lib/apiResponse";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(req: NextRequest) {
   try {
     const ctx = await authenticateApiRequest(req);
