@@ -1,0 +1,28 @@
+name: SawaPay CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sawapay
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/sawapay
+      AUTH_SECRET: ci-only-auth-secret-ci-only-auth-secret-ci-only
+      ENCRYPTION_KEY: ci-only-encryption-key-ci-only-encryption-key
+      APP_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx prisma validate
+      - run: npx prisma generate
+      - run: npm run build
