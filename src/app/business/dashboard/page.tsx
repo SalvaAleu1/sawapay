@@ -7,62 +7,17 @@ import { formatAmount } from "@/lib/currency";
 export default async function BusinessDashboardPage() {
   const user = await requireCurrentUserOrRedirect();
   const business = await prisma.businessAccount.findUniqueOrThrow({ where: { userId: user.id } });
-  const balances = await getWalletBalances(user.id);
-
-  const [todayCount, allTimeCount] = await Promise.all([
-    prisma.merchantPayment.count({
-      where: { businessAccountId: business.id, createdAt: { gte: new Date(new Date().setHours(0, 0, 0, 0)) } }
-    }),
-    prisma.merchantPayment.count({ where: { businessAccountId: business.id } })
+  const [balances, payments] = await Promise.all([
+    getWalletBalances(user.id),
+    prisma.merchantPayment.findMany({ where: { businessAccountId: business.id }, include: { transaction: { include: { currency: true } } }, orderBy: { createdAt: "desc" }, take: 8 })
   ]);
+  const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
+  const todayCount = payments.filter((p) => p.createdAt >= startOfDay).length;
 
-  return (
-    <div className="space-y-8">
-      <section className="card p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="text-sm text-ink-800/60">Business</div>
-            <div className="text-xl font-bold text-ink-900">{business.legalBusinessName}</div>
-          </div>
-          <div className="text-right">
-            <div className="text-sm text-ink-800/60">Merchant code</div>
-            <div className="font-mono font-semibold text-ink-900">{business.merchantCode}</div>
-          </div>
-        </div>
-        {business.kybStatus !== "APPROVED" && (
-          <div className="mt-4 rounded-lg bg-brand-50 border border-brand-200 p-3 text-sm text-brand-900 flex items-center justify-between">
-            <span>Business verification status: <strong>{business.kybStatus.replace("_", " ")}</strong></span>
-            <Link href="/business/dashboard/kyb" className="font-semibold underline">Complete verification</Link>
-          </div>
-        )}
-      </section>
-
-      <section className="grid sm:grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="card p-5">
-          <div className="text-xs text-ink-800/50">Payments today</div>
-          <div className="mt-1 text-2xl font-bold text-ink-900">{todayCount}</div>
-        </div>
-        <div className="card p-5">
-          <div className="text-xs text-ink-800/50">Payments all time</div>
-          <div className="mt-1 text-2xl font-bold text-ink-900">{allTimeCount}</div>
-        </div>
-      </section>
-
-      <section>
-        <h2 className="text-lg font-semibold text-ink-900 mb-3">Balances</h2>
-        {balances.length === 0 ? (
-          <div className="card p-6 text-sm text-ink-800/60">No balances yet.</div>
-        ) : (
-          <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-4">
-            {balances.map((b) => (
-              <div key={b.id} className="card p-5">
-                <div className="text-xs text-ink-800/50">{b.currency.name}</div>
-                <div className="mt-1 text-2xl font-bold text-ink-900">{formatAmount(b.balance.toString(), b.currencyCode)}</div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-    </div>
-  );
+  return <div className="space-y-6">
+    <section className="rounded-2xl bg-brand-900 p-6 text-white"><div className="flex flex-wrap items-start justify-between gap-5"><div><p className="text-sm text-white/60">Business account</p><h1 className="mt-1 text-2xl font-bold">{business.tradingName || business.legalBusinessName}</h1><p className="mt-2 text-xs text-white/50">Merchant code · {business.merchantCode}</p></div><div className="rounded-xl bg-white/10 px-4 py-3"><p className="text-xs text-white/50">Status</p><p className="mt-1 text-sm font-semibold">{business.kybStatus}</p></div></div><div className="mt-6 flex flex-wrap gap-3"><Link href="/business/dashboard/payment-links" className="rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-brand-900">Payment links</Link><Link href="/business/dashboard/checkout" className="rounded-xl border border-white/20 px-4 py-2.5 text-sm font-semibold">Checkout</Link><Link href="/business/dashboard/qr" className="rounded-xl border border-white/20 px-4 py-2.5 text-sm font-semibold">QR payments</Link></div></section>
+    {business.kybStatus !== "APPROVED" && <section className="card border-brand-200 bg-brand-50 p-5"><p className="font-semibold text-brand-900">Business verification is not complete.</p><p className="mt-1 text-sm text-brand-900/70">Complete KYB before accepting live customer payments.</p><Link href="/business/dashboard/kyb" className="mt-3 inline-block text-sm font-semibold text-brand-800 underline">Complete KYB</Link></section>}
+    <section className="grid gap-4 sm:grid-cols-3"><div className="card p-5"><p className="text-xs text-ink-800/50">Payments today</p><p className="mt-1 text-2xl font-bold">{todayCount}</p></div><div className="card p-5"><p className="text-xs text-ink-800/50">Recent payments</p><p className="mt-1 text-2xl font-bold">{payments.length}</p></div><div className="card p-5"><p className="text-xs text-ink-800/50">Currencies</p><p className="mt-1 text-2xl font-bold">{balances.length}</p></div></section>
+    <section className="grid gap-6 lg:grid-cols-[1.3fr_1fr]"><div className="card overflow-hidden"><div className="flex items-center justify-between border-b border-sand-100 p-5"><h2 className="font-semibold text-ink-900">Customer payments</h2><Link href="/business/dashboard/transactions" className="text-sm font-semibold text-brand-700">View all</Link></div>{payments.map((p) => <div key={p.id} className="flex justify-between gap-4 border-b border-sand-100 p-4 last:border-0"><div><p className="text-sm font-medium text-ink-900">Customer payment</p><p className="mt-1 text-xs text-ink-800/50">{p.transaction.reference} · {p.createdAt.toLocaleString()}</p></div><div className="text-right"><p className="font-semibold text-brand-700">+{formatAmount(p.netSettlement.toString(), p.transaction.currencyCode)}</p><p className="text-xs text-ink-800/50">{p.transaction.status}</p></div></div>)}{payments.length === 0 && <p className="p-8 text-center text-sm text-ink-800/50">No customer payments yet.</p>}</div><div className="card p-5"><h2 className="font-semibold text-ink-900">Balances</h2><div className="mt-4 space-y-3">{balances.map((b) => <div key={b.id} className="flex justify-between"><span className="text-sm text-ink-800/60">{b.currencyCode}</span><span className="text-sm font-semibold">{formatAmount(b.balance.toString(), b.currencyCode)}</span></div>)}</div></div></section>
+  </div>;
 }
