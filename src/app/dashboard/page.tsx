@@ -1,84 +1,84 @@
 import Link from "next/link";
 import { requireCurrentUserOrRedirect } from "@/app/actions/auth";
-import { prisma } from "@/lib/db";
-import { getWalletBalances } from "@/lib/ledger";
+import { getDashboardSnapshot, transactionDirection } from "@/lib/fintech-dashboard";
 import { formatAmount } from "@/lib/currency";
 
-const kycStatusLabel: Record<string, string> = {
-  NOT_STARTED: "Not started",
-  PENDING: "Pending review",
-  UNDER_REVIEW: "Under review",
-  APPROVED: "Verified",
-  REJECTED: "Rejected",
-  REQUIRES_MORE_INFO: "Needs more info",
-  SUSPENDED: "Suspended"
+const statusLabel: Record<string, string> = {
+  COMPLETED: "Completed", PENDING: "Pending", PROCESSING: "Processing",
+  FAILED: "Failed", REVERSED: "Reversed", CANCELLED: "Cancelled", CREATED: "Created"
 };
 
 export default async function DashboardPage() {
   const user = await requireCurrentUserOrRedirect();
-  const [personalAccount, balances, latestKyc] = await Promise.all([
-    prisma.personalAccount.findUnique({ where: { userId: user.id } }),
-    getWalletBalances(user.id),
-    prisma.kycSubmission.findFirst({ where: { userId: user.id }, orderBy: { submittedAt: "desc" } })
-  ]);
+  const { user: profile, balances, transactions, todayTransactionCount } = await getDashboardSnapshot(user.id);
+  if (!profile) return null;
 
-  const kycStatus = latestKyc?.status ?? "NOT_STARTED";
+  const accountNumber = profile.personalAccount?.accountNumber;
+  const displayBalance = balances.find((b) => b.currencyCode === "USD") ?? balances[0];
 
   return (
-    <div className="space-y-8">
-      <section className="card p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="space-y-6">
+      <section className="rounded-2xl bg-brand-900 p-6 text-white shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-5">
           <div>
-            <div className="text-sm text-ink-800/60">Welcome back</div>
-            <div className="text-xl font-bold text-ink-900">{user.fullName}</div>
+            <p className="text-sm text-white/60">Total available balance</p>
+            <p className="mt-2 text-3xl font-bold tracking-tight">
+              {displayBalance ? formatAmount(displayBalance.balance.toString(), displayBalance.currencyCode) : "—"}
+            </p>
+            <p className="mt-2 text-xs text-white/50">{balances.length} currency balance{balances.length === 1 ? "" : "s"} · {todayTransactionCount} transaction{todayTransactionCount === 1 ? "" : "s"} today</p>
           </div>
-          <div className="text-right">
-            <div className="text-sm text-ink-800/60">Account number</div>
-            <div className="font-mono font-semibold text-ink-900">
-              {personalAccount?.accountNumber ?? "Pending KYC approval"}
-            </div>
+          <div className="rounded-xl bg-white/10 px-4 py-3 text-right">
+            <p className="text-xs text-white/50">SawaPay account</p>
+            <p className="mt-1 font-mono font-semibold">{accountNumber ?? "Pending verification"}</p>
+            {accountNumber && <Link href="/dashboard/receive" className="mt-2 inline-block text-xs underline">Receive money</Link>}
+          </div>
+        </div>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link href="/dashboard/send" className="rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-brand-900">Send money</Link>
+          <Link href="/dashboard/deposit" className="rounded-xl border border-white/20 px-4 py-2.5 text-sm font-semibold">Add money</Link>
+          <Link href="/dashboard/pay" className="rounded-xl border border-white/20 px-4 py-2.5 text-sm font-semibold">Pay a business</Link>
+        </div>
+      </section>
+
+      {profile.status !== "ACTIVE" && (
+        <section className="card border-brand-200 bg-brand-50 p-5">
+          <p className="font-semibold text-brand-900">Complete verification to unlock SawaPay</p>
+          <p className="mt-1 text-sm text-brand-900/70">Your account is currently {profile.status.toLowerCase().replaceAll("_", " ")}. KYC approval unlocks money movement and your permanent account number.</p>
+          <Link href="/dashboard/kyc" className="mt-3 inline-block text-sm font-semibold text-brand-800 underline">Open verification</Link>
+        </section>
+      )}
+
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {[{ href: "/dashboard/send", title: "Send", text: "Transfer to an account number" }, { href: "/dashboard/receive", title: "Receive", text: "Share your account details" }, { href: "/dashboard/deposit", title: "Add money", text: "Fund through a supported channel" }, { href: "/dashboard/withdraw", title: "Withdraw", text: "Move funds to an external destination" }].map((item) => (
+          <Link key={item.href} href={item.href} className="card p-5 transition hover:-translate-y-0.5 hover:border-brand-300">
+            <p className="font-semibold text-ink-900">{item.title}</p>
+            <p className="mt-1 text-sm leading-5 text-ink-800/60">{item.text}</p>
+          </Link>
+        ))}
+      </section>
+
+      <section className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
+        <div className="card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-sand-100 p-5">
+            <div><h2 className="font-semibold text-ink-900">Recent activity</h2><p className="text-xs text-ink-800/50">Your latest money movement</p></div>
+            <Link href="/dashboard/transactions" className="text-sm font-semibold text-brand-700">View all</Link>
+          </div>
+          <div>
+            {transactions.map((tx) => {
+              const incoming = transactionDirection(user.id, tx.senderUserId) === "in";
+              return <div key={tx.id} className="flex items-center justify-between gap-4 border-b border-sand-100 p-4 last:border-0">
+                <div className="min-w-0"><p className="truncate text-sm font-medium text-ink-900">{tx.description || tx.type.replaceAll("_", " ")}</p><p className="mt-1 text-xs text-ink-800/50">{tx.reference} · {tx.createdAt.toLocaleDateString()}</p></div>
+                <div className="text-right"><p className={`font-semibold ${incoming ? "text-brand-700" : "text-ink-900"}`}>{incoming ? "+" : "−"}{formatAmount(tx.amount.toString(), tx.currencyCode)}</p><p className="text-xs text-ink-800/50">{statusLabel[tx.status] ?? tx.status}</p></div>
+              </div>;
+            })}
+            {transactions.length === 0 && <p className="p-8 text-center text-sm text-ink-800/50">No transactions yet.</p>}
           </div>
         </div>
 
-        {kycStatus !== "APPROVED" && (
-          <div className="mt-4 rounded-lg bg-brand-50 border border-brand-200 p-3 text-sm text-brand-900 flex items-center justify-between">
-            <span>KYC status: <strong>{kycStatusLabel[kycStatus]}</strong>. Full features unlock after verification.</span>
-            <Link href="/dashboard/kyc" className="font-semibold underline">Complete KYC</Link>
-          </div>
-        )}
-      </section>
-
-      <section>
-        <h2 className="text-lg font-semibold text-ink-900 mb-3">Balances</h2>
-        {balances.length === 0 ? (
-          <div className="card p-6 text-sm text-ink-800/60">
-            No balances yet. Add money to get started.
-          </div>
-        ) : (
-          <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-4">
-            {balances.map((b) => (
-              <div key={b.id} className="card p-5">
-                <div className="text-xs text-ink-800/50">{b.currency.name}</div>
-                <div className="mt-1 text-2xl font-bold text-ink-900">
-                  {formatAmount(b.balance.toString(), b.currencyCode)}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="grid sm:grid-cols-2 md:grid-cols-4 gap-4">
-        {[
-          { href: "/dashboard/send", label: "Send Money" },
-          { href: "/dashboard/receive", label: "Receive" },
-          { href: "/dashboard/deposit", label: "Add Money" },
-          { href: "/dashboard/pay", label: "Pay Merchant" }
-        ].map((action) => (
-          <Link key={action.href} href={action.href} className="card p-4 text-center font-semibold text-ink-900 hover:border-brand-400">
-            {action.label}
-          </Link>
-        ))}
+        <div className="space-y-4">
+          <div className="card p-5"><div className="flex items-center justify-between"><h2 className="font-semibold text-ink-900">Your balances</h2><Link href="/dashboard/exchange" className="text-xs font-semibold text-brand-700">Exchange</Link></div><div className="mt-4 space-y-3">{balances.map((b) => <div key={b.id} className="flex justify-between"><span className="text-sm text-ink-800/60">{b.currencyCode}</span><span className="text-sm font-semibold text-ink-900">{formatAmount(b.balance.toString(), b.currencyCode)}</span></div>)}{balances.length === 0 && <p className="text-sm text-ink-800/50">No funded balances.</p>}</div></div>
+          <div className="card p-5"><h2 className="font-semibold text-ink-900">Security</h2><p className="mt-1 text-sm text-ink-800/60">Keep your account protected.</p><div className="mt-4 flex items-center justify-between"><span className="text-sm">Two-factor authentication</span><span className="text-xs font-semibold">{profile.twoFactorEnabled ? "Enabled" : "Not enabled"}</span></div><Link href="/dashboard/settings" className="mt-4 inline-block text-sm font-semibold text-brand-700">Security settings →</Link></div>
+        </div>
       </section>
     </div>
   );
