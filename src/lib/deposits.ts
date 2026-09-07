@@ -14,8 +14,11 @@ import {
   postJournal
 } from "@/lib/financial/generalLedger";
 import { positiveMoney } from "@/lib/core/money";
-import { getProvider } from "@/lib/providers/registry";
-import { ProviderNotConfiguredError } from "@/lib/providers/types";
+import { assessTransactionRisk } from "@/lib/risk/engine";
+import {
+  persistRoutingDecision,
+  selectPaymentRoute
+} from "@/lib/routing/router";
 import { writeAuditLog } from "@/lib/audit";
 
 export interface InitiateDepositParams {
@@ -27,127 +30,204 @@ export interface InitiateDepositParams {
   payerMsisdnOrAccount?: string;
 }
 
+function assertRiskAllowed(action: "ALLOW" | "REVIEW" | "BLOCK") {
+  if (action === "BLOCK") {
+    throw new LedgerError("RISK_BLOCKED", "This deposit was blocked by SawaPay risk controls.");
+  }
+  if (action === "REVIEW") {
+    throw new LedgerError(
+      "RISK_REVIEW_REQUIRED",
+      "This deposit requires a SawaPay compliance review before it can proceed."
+    );
+  }
+}
+
 export async function initiateDeposit(params: InitiateDepositParams) {
   const amount = positiveMoney(params.amount, params.currencyCode);
   const reference = generateTransactionReference();
 
-  const created = await prisma.$transaction(async (tx) => {
-    const user = await tx.user.findUnique({ where: { id: params.userId } });
-    if (!user || user.status !== "ACTIVE") {
-      throw new LedgerError("ACCOUNT_NOT_ACTIVE", "Complete account verification before adding money.");
-    }
+  const user = await prisma.user.findUnique({ where: { id: params.userId } });
+  if (!user || user.status !== "ACTIVE") {
+    throw new LedgerError(
+      "ACCOUNT_NOT_ACTIVE",
+      "Complete account verification before adding money."
+    );
+  }
 
-    const wallet = await ensureWallet(tx, user.id);
-    const transaction = await tx.transaction.create({
-      data: {
-        reference,
-        type: "DEPOSIT",
-        status: "PENDING",
-        currencyCode: params.currencyCode,
-        amount,
-        recipientUserId: params.userId
-      }
-    });
-
-    const deposit = await tx.deposit.create({
-      data: {
-        transactionId: transaction.id,
-        userId: params.userId,
-        channel: params.channel,
-        status: "PENDING"
-      }
-    });
-
-    await increasePending(tx, {
-      walletId: wallet.id,
-      currencyCode: params.currencyCode,
-      amount
-    });
-
-    return { transaction, deposit, walletId: wallet.id };
+  const risk = await assessTransactionRisk({
+    userId: user.id,
+    operation: "DEPOSIT",
+    amount,
+    currencyCode: params.currencyCode
   });
+  assertRiskAllowed(risk.action);
 
-  if (params.channel === "mobile_money" && params.providerKey) {
-    const provider = getProvider(params.providerKey);
-    if (!provider) {
-      await failPendingDeposit(created.transaction.id, "Unknown payment provider.");
-      throw new Error("Unknown provider " + params.providerKey);
-    }
+  const routeSelection =
+    params.channel === "mobile_money"
+      ? await selectPaymentRoute({
+          flow: "COLLECTION",
+          currencyCode: params.currencyCode,
+          amount,
+          countryCode: user.countryCode,
+          preferredProviderKey: params.providerKey
+        })
+      : null;
+
+  const created = await prisma.$transaction(
+    async (tx) => {
+      const currentUser = await tx.user.findUnique({ where: { id: user.id } });
+      if (!currentUser || currentUser.status !== "ACTIVE") {
+        throw new LedgerError(
+          "ACCOUNT_NOT_ACTIVE",
+          "Complete account verification before adding money."
+        );
+      }
+
+      const wallet = await ensureWallet(tx, currentUser.id);
+      const transaction = await tx.transaction.create({
+        data: {
+          reference,
+          type: "DEPOSIT",
+          status: "PENDING",
+          currencyCode: params.currencyCode,
+          amount,
+          recipientUserId: currentUser.id,
+          providerKind: routeSelection?.ranked.route.providerConfig.kind
+        }
+      });
+
+      await tx.riskDecision.update({
+        where: { id: risk.decisionId },
+        data: { transactionId: transaction.id }
+      });
+
+      const deposit = await tx.deposit.create({
+        data: {
+          transactionId: transaction.id,
+          userId: currentUser.id,
+          channel: params.channel,
+          providerKind: routeSelection?.ranked.route.providerConfig.kind,
+          status: "PENDING"
+        }
+      });
+
+      await increasePending(tx, {
+        walletId: wallet.id,
+        currencyCode: params.currencyCode,
+        amount
+      });
+
+      return { transaction, deposit };
+    },
+    { isolationLevel: "Serializable" }
+  );
+
+  if (routeSelection) {
+    await persistRoutingDecision(created.transaction.id, routeSelection.ranked);
 
     try {
-      const result = await provider.initiateCollection({
+      const result = await routeSelection.provider.initiateCollection({
         amount: amount.toString(),
         currencyCode: params.currencyCode,
         payerMsisdnOrAccount: params.payerMsisdnOrAccount ?? "",
         reference
       });
 
-      await prisma.deposit.update({
-        where: { id: created.deposit.id },
-        data: {
-          providerReference: result.providerReference,
-          providerKind: "MOBILE_MONEY"
-        }
+      await prisma.$transaction(async (tx) => {
+        await tx.transaction.update({
+          where: { id: created.transaction.id },
+          data: {
+            providerReference: result.providerReference,
+            providerKind: routeSelection.ranked.route.providerConfig.kind
+          }
+        });
+        await tx.deposit.update({
+          where: { id: created.deposit.id },
+          data: {
+            providerReference: result.providerReference,
+            providerKind: routeSelection.ranked.route.providerConfig.kind
+          }
+        });
       });
-    } catch (err) {
-      if (err instanceof ProviderNotConfiguredError) {
-        await failPendingDeposit(created.transaction.id, err.message);
-      }
-      throw err;
+    } catch (error) {
+      const reason =
+        error instanceof Error
+          ? error.message
+          : "Collection provider failed to accept the request.";
+      await failPendingDeposit(created.transaction.id, reason);
+      throw error;
     }
   }
 
-  return { transactionId: created.transaction.id, reference, status: "PENDING" as const };
+  return {
+    transactionId: created.transaction.id,
+    reference,
+    status: "PENDING" as const
+  };
 }
 
 export async function failPendingDeposit(transactionId: string, reason: string) {
-  return prisma.$transaction(async (tx) => {
-    const transaction = await tx.transaction.findUnique({
-      where: { id: transactionId },
-      include: { deposit: true }
-    });
-    if (!transaction || transaction.type !== "DEPOSIT" || !transaction.recipientUserId) {
-      throw new LedgerError("NOT_FOUND", "Deposit transaction not found.");
-    }
-    if (transaction.status === "FAILED" || transaction.status === "CANCELLED") return transaction;
-    if (transaction.status === "COMPLETED") {
-      throw new LedgerError("INVALID_STATE", "A completed deposit cannot be failed.");
-    }
-
-    const wallet = await ensureWallet(tx, transaction.recipientUserId);
-    await decreasePending(tx, {
-      walletId: wallet.id,
-      currencyCode: transaction.currencyCode,
-      amount: transaction.amount
-    });
-
-    await tx.deposit.update({
-      where: { transactionId },
-      data: { status: "FAILED" }
-    });
-    const updated = await tx.transaction.update({
-      where: { id: transactionId },
-      data: { status: "FAILED", failureReason: reason }
-    });
-
-    await writeAuditLog(
-      {
-        actorType: "system",
-        action: "deposit.failed",
-        targetType: "Transaction",
-        targetId: transactionId,
-        metadata: { reason }
-      },
-      tx
-    );
-    return updated;
-  });
-}
-
-export async function confirmDeposit(transactionId: string, providerReference?: string) {
   return prisma.$transaction(
     async (tx) => {
-      const transaction = await tx.transaction.findUnique({ where: { id: transactionId } });
+      const transaction = await tx.transaction.findUnique({
+        where: { id: transactionId },
+        include: { deposit: true }
+      });
+      if (
+        !transaction ||
+        transaction.type !== "DEPOSIT" ||
+        !transaction.recipientUserId
+      ) {
+        throw new LedgerError("NOT_FOUND", "Deposit transaction not found.");
+      }
+      if (transaction.status === "FAILED" || transaction.status === "CANCELLED") {
+        return transaction;
+      }
+      if (transaction.status === "COMPLETED") {
+        throw new LedgerError("INVALID_STATE", "A completed deposit cannot be failed.");
+      }
+
+      const wallet = await ensureWallet(tx, transaction.recipientUserId);
+      await decreasePending(tx, {
+        walletId: wallet.id,
+        currencyCode: transaction.currencyCode,
+        amount: transaction.amount
+      });
+
+      await tx.deposit.update({
+        where: { transactionId },
+        data: { status: "FAILED" }
+      });
+      const updated = await tx.transaction.update({
+        where: { id: transactionId },
+        data: { status: "FAILED", failureReason: reason }
+      });
+
+      await writeAuditLog(
+        {
+          actorType: "system",
+          action: "deposit.failed",
+          targetType: "Transaction",
+          targetId: transactionId,
+          metadata: { reason }
+        },
+        tx
+      );
+      return updated;
+    },
+    { isolationLevel: "Serializable" }
+  );
+}
+
+export async function confirmDeposit(
+  transactionId: string,
+  providerReference?: string
+) {
+  return prisma.$transaction(
+    async (tx) => {
+      const transaction = await tx.transaction.findUnique({
+        where: { id: transactionId }
+      });
       if (!transaction || transaction.type !== "DEPOSIT") {
         throw new LedgerError("NOT_FOUND", "Deposit transaction not found.");
       }
@@ -188,7 +268,11 @@ export async function confirmDeposit(transactionId: string, providerReference?: 
 
       const updated = await tx.transaction.update({
         where: { id: transaction.id },
-        data: { status: "COMPLETED", completedAt: new Date() }
+        data: {
+          status: "COMPLETED",
+          completedAt: new Date(),
+          providerReference: providerReference ?? transaction.providerReference
+        }
       });
 
       await tx.deposit.update({
