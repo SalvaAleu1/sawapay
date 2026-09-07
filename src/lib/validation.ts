@@ -159,3 +159,72 @@ export const paymentLinkSchema = z.object({
   currencyCode,
   description: z.string().max(280).optional()
 });
+
+
+export const pricingRuleCreateSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  operation: z.enum([
+    "STANDARD_TRANSFER","CROSS_BORDER_TRANSFER","MERCHANT_PAYMENT",
+    "DEPOSIT","WITHDRAWAL","CARD_PAYMENT","PAYOUT"
+  ]),
+  providerKey: z.string().trim().max(80).optional(),
+  currencyCode: z.string().trim().max(8).optional(),
+  countryCode: z.string().trim().regex(/^[A-Z]{2}$/).optional(),
+  networkCostBps: z.coerce.number().int().min(0).max(10000),
+  operationalCostBps: z.coerce.number().int().min(0).max(10000),
+  operationalCostFlat: z.coerce.number().min(0),
+  riskBufferMaxBps: z.coerce.number().int().min(0).max(10000),
+  marginBps: z.coerce.number().int().min(0).max(10000),
+  minimumEffectiveBps: z.coerce.number().int().min(0).max(10000),
+  maximumEffectiveBps: z.coerce.number().int().min(0).max(10000),
+  chargeMode: z.enum(["SENDER_ADDED","RECIPIENT_DEDUCTED","PLATFORM_ABSORBED"]),
+  priority: z.coerce.number().int().min(-1000).max(1000)
+}).refine((v) => v.maximumEffectiveBps >= v.minimumEffectiveBps, {
+  message: "Maximum fee guardrail must be at least the minimum guardrail."
+});
+
+export const riskRuleCreateSchema = z.object({
+  key: z.string().trim().min(2).max(100).regex(/^[a-z0-9_]+$/),
+  name: z.string().trim().min(2).max(160),
+  metric: z.enum([
+    "SINGLE_AMOUNT_USD","WINDOW_VOLUME_USD","WINDOW_COUNT",
+    "FAILED_PIN_ATTEMPTS","OPEN_HIGH_RISK_CASES"
+  ]),
+  operation: z.union([
+    z.enum([
+      "STANDARD_TRANSFER","CROSS_BORDER_TRANSFER","MERCHANT_PAYMENT",
+      "DEPOSIT","WITHDRAWAL","CARD_PAYMENT","PAYOUT"
+    ]),
+    z.literal("")
+  ]).optional(),
+  threshold: z.coerce.number().min(0),
+  windowSeconds: z.union([z.coerce.number().int().positive(), z.nan()]).optional(),
+  action: z.enum(["ALLOW","REVIEW","BLOCK"]),
+  scoreImpact: z.coerce.number().int().min(0).max(100),
+  priority: z.coerce.number().int().min(-1000).max(1000)
+});
+
+export const paymentRouteCreateSchema = z.object({
+  providerKey: z.string().trim().min(1).max(80),
+  flow: z.enum(["COLLECTION","PAYOUT"]),
+  currencyCode: currencyCode,
+  countryCode: z.union([z.string().trim().regex(/^[A-Z]{2}$/), z.literal("")]).optional(),
+  minAmount: z.union([z.coerce.number().min(0), z.nan()]).optional(),
+  maxAmount: z.union([z.coerce.number().positive(), z.nan()]).optional(),
+  providerCostBps: z.coerce.number().int().min(0).max(10000),
+  providerCostFlat: z.coerce.number().min(0),
+  priority: z.coerce.number().int().min(-1000).max(1000),
+  successRateBps: z.coerce.number().int().min(0).max(10000),
+  averageLatencyMs: z.union([z.coerce.number().int().min(0), z.nan()]).optional()
+}).refine((v) => {
+  if (typeof v.minAmount !== "number" || Number.isNaN(v.minAmount)) return true;
+  if (typeof v.maxAmount !== "number" || Number.isNaN(v.maxAmount)) return true;
+  return v.maxAmount >= v.minAmount;
+}, { message: "Maximum route amount must be at least minimum route amount." });
+
+export const toggleIdSchema = z.object({ id: z.string().min(1) });
+
+export const routeHealthSchema = z.object({
+  id: z.string().min(1),
+  health: z.enum(["UNKNOWN","HEALTHY","DEGRADED","DOWN"])
+});

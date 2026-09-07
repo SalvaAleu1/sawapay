@@ -61,6 +61,7 @@ async function main() {
       accountType: "PERSONAL",
       status: "ACTIVE",
       emailVerifiedAt: new Date(),
+      countryCode: "SS",
       personalAccount: {
         create: { accountNumber: firstAccountNumber }
       },
@@ -76,6 +77,7 @@ async function main() {
       accountType: "PERSONAL",
       status: "ACTIVE",
       emailVerifiedAt: new Date(),
+      countryCode: "SS",
       personalAccount: {
         create: { accountNumber: secondAccountNumber }
       },
@@ -143,9 +145,16 @@ async function main() {
     })
   ]);
 
-  assert.equal(senderBalance.balance.toString(), "96.5");
+  assert.equal(senderBalance.balance.toString(), "99.9");
   assert.equal(recipientBalance.balance.toString(), "100");
-  assert.equal(revenueBalance.balance.toString(), "3.5");
+  assert.equal(revenueBalance.balance.toString(), "0.1");
+
+  const pricingQuote = await prisma.pricingQuote.findUniqueOrThrow({
+    where: { transactionId: transfer.transactionId }
+  });
+  assert.equal(pricingQuote.feeAmount.toString(), "0.1");
+  assert.equal(pricingQuote.effectiveFeeBps, 10);
+  assert.equal(pricingQuote.chargeMode, "SENDER_ADDED");
 
   const transferJournals = await prisma.journalEntry.findMany({
     where: { transactionId: transfer.transactionId },
@@ -161,7 +170,7 @@ async function main() {
     .filter((line) => line.direction === "CREDIT")
     .reduce((sum, line) => sum + Number(line.amount), 0);
   assert.equal(debit, credit);
-  assert.equal(debit, 103.5);
+  assert.equal(debit, 100.1);
 
   await prisma.$transaction(async (tx) => {
     await reserveAvailable(tx, {
@@ -173,7 +182,7 @@ async function main() {
   let bucket = await prisma.walletBalance.findUniqueOrThrow({
     where: { walletId_currencyCode: { walletId: senderWallet.id, currencyCode: "USD" } }
   });
-  assert.equal(bucket.balance.toString(), "86.5");
+  assert.equal(bucket.balance.toString(), "89.9");
   assert.equal(bucket.reservedBalance.toString(), "10");
 
   await prisma.$transaction(async (tx) => {
@@ -186,7 +195,7 @@ async function main() {
   bucket = await prisma.walletBalance.findUniqueOrThrow({
     where: { walletId_currencyCode: { walletId: senderWallet.id, currencyCode: "USD" } }
   });
-  assert.equal(bucket.balance.toString(), "96.5");
+  assert.equal(bucket.balance.toString(), "99.9");
   assert.equal(bucket.reservedBalance.toString(), "0");
 
   const twoAccounts = await prisma.ledgerAccount.findMany({

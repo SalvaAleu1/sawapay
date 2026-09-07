@@ -8,6 +8,9 @@ const navItems = [
   { href: "/admin/kyb", label: "KYB Review" },
   { href: "/admin/users", label: "Users" },
   { href: "/admin/exchange-rates", label: "Exchange Rates" },
+  { href: "/admin/pricing", label: "Pricing" },
+  { href: "/admin/risk", label: "Risk & Fraud" },
+  { href: "/admin/routes", label: "Payment Routes" },
   { href: "/admin/audit-log", label: "Audit Log" }
 ];
 

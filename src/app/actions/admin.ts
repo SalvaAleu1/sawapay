@@ -10,7 +10,12 @@ import {
   kycReviewSchema,
   kybReviewSchema,
   exchangeRateUpdateSchema,
-  adminPinResetSchema
+  adminPinResetSchema,
+  pricingRuleCreateSchema,
+  riskRuleCreateSchema,
+  paymentRouteCreateSchema,
+  toggleIdSchema,
+  routeHealthSchema
 } from "@/lib/validation";
 import { writeAuditLog } from "@/lib/audit";
 import { generatePersonalAccountNumber, generateMerchantCode } from "@/lib/accountNumber";
@@ -260,4 +265,224 @@ export async function updateExchangeRateAction(_prev: FormState, formData: FormD
 
   revalidatePath("/admin/exchange-rates");
   return { success: "Exchange rate updated." };
+}
+
+
+export async function createPricingRuleAction(
+  _prev: FormState,
+  formData: FormData
+): Promise<FormState> {
+  const admin = await requireAdmin(["SUPER_ADMIN"]);
+  const parsed = pricingRuleCreateSchema.safeParse({
+    name: formData.get("name"),
+    operation: formData.get("operation"),
+    providerKey: formData.get("providerKey") || undefined,
+    currencyCode: formData.get("currencyCode") || undefined,
+    countryCode: formData.get("countryCode") || undefined,
+    networkCostBps: formData.get("networkCostBps"),
+    operationalCostBps: formData.get("operationalCostBps"),
+    operationalCostFlat: formData.get("operationalCostFlat"),
+    riskBufferMaxBps: formData.get("riskBufferMaxBps"),
+    marginBps: formData.get("marginBps"),
+    minimumEffectiveBps: formData.get("minimumEffectiveBps"),
+    maximumEffectiveBps: formData.get("maximumEffectiveBps"),
+    chargeMode: formData.get("chargeMode"),
+    priority: formData.get("priority")
+  });
+  if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid pricing rule." };
+
+  const rule = await prisma.pricingRule.create({ data: parsed.data });
+  await writeAuditLog({
+    actorType: "admin",
+    adminUserId: admin.id,
+    action: "pricing_rule.created",
+    targetType: "PricingRule",
+    targetId: rule.id,
+    metadata: parsed.data
+  });
+  revalidatePath("/admin/pricing");
+  return { success: "Pricing rule created." };
+}
+
+export async function togglePricingRuleAction(
+  _prev: FormState,
+  formData: FormData
+): Promise<FormState> {
+  const admin = await requireAdmin(["SUPER_ADMIN"]);
+  const parsed = toggleIdSchema.safeParse({ id: formData.get("id") });
+  if (!parsed.success) return { error: "Invalid pricing rule." };
+
+  const current = await prisma.pricingRule.findUnique({ where: { id: parsed.data.id } });
+  if (!current) return { error: "Pricing rule not found." };
+
+  const updated = await prisma.pricingRule.update({
+    where: { id: current.id },
+    data: { isActive: !current.isActive }
+  });
+  await writeAuditLog({
+    actorType: "admin",
+    adminUserId: admin.id,
+    action: "pricing_rule.toggled",
+    targetType: "PricingRule",
+    targetId: current.id,
+    metadata: { isActive: updated.isActive }
+  });
+  revalidatePath("/admin/pricing");
+  return { success: updated.isActive ? "Pricing rule enabled." : "Pricing rule disabled." };
+}
+
+export async function createRiskRuleAction(
+  _prev: FormState,
+  formData: FormData
+): Promise<FormState> {
+  const admin = await requireAdmin(["SUPER_ADMIN", "COMPLIANCE_ADMIN"]);
+  const parsed = riskRuleCreateSchema.safeParse({
+    key: formData.get("key"),
+    name: formData.get("name"),
+    metric: formData.get("metric"),
+    operation: formData.get("operation") || undefined,
+    threshold: formData.get("threshold"),
+    windowSeconds: formData.get("windowSeconds") || undefined,
+    action: formData.get("action"),
+    scoreImpact: formData.get("scoreImpact"),
+    priority: formData.get("priority")
+  });
+  if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid risk rule." };
+
+  const data = {
+    ...parsed.data,
+    operation: parsed.data.operation || null,
+    windowSeconds:
+      typeof parsed.data.windowSeconds === "number" && !Number.isNaN(parsed.data.windowSeconds)
+        ? parsed.data.windowSeconds
+        : null
+  };
+
+  const rule = await prisma.riskRule.create({ data });
+  await writeAuditLog({
+    actorType: "admin",
+    adminUserId: admin.id,
+    action: "risk_rule.created",
+    targetType: "RiskRule",
+    targetId: rule.id,
+    metadata: data
+  });
+  revalidatePath("/admin/risk");
+  return { success: "Risk rule created." };
+}
+
+export async function toggleRiskRuleAction(
+  _prev: FormState,
+  formData: FormData
+): Promise<FormState> {
+  const admin = await requireAdmin(["SUPER_ADMIN", "COMPLIANCE_ADMIN"]);
+  const parsed = toggleIdSchema.safeParse({ id: formData.get("id") });
+  if (!parsed.success) return { error: "Invalid risk rule." };
+
+  const current = await prisma.riskRule.findUnique({ where: { id: parsed.data.id } });
+  if (!current) return { error: "Risk rule not found." };
+
+  const updated = await prisma.riskRule.update({
+    where: { id: current.id },
+    data: { isActive: !current.isActive }
+  });
+  await writeAuditLog({
+    actorType: "admin",
+    adminUserId: admin.id,
+    action: "risk_rule.toggled",
+    targetType: "RiskRule",
+    targetId: current.id,
+    metadata: { isActive: updated.isActive }
+  });
+  revalidatePath("/admin/risk");
+  return { success: updated.isActive ? "Risk rule enabled." : "Risk rule disabled." };
+}
+
+export async function createPaymentRouteAction(
+  _prev: FormState,
+  formData: FormData
+): Promise<FormState> {
+  const admin = await requireAdmin(["SUPER_ADMIN"]);
+  const parsed = paymentRouteCreateSchema.safeParse({
+    providerKey: formData.get("providerKey"),
+    flow: formData.get("flow"),
+    currencyCode: formData.get("currencyCode"),
+    countryCode: formData.get("countryCode") || undefined,
+    minAmount: formData.get("minAmount") || undefined,
+    maxAmount: formData.get("maxAmount") || undefined,
+    providerCostBps: formData.get("providerCostBps"),
+    providerCostFlat: formData.get("providerCostFlat"),
+    priority: formData.get("priority"),
+    successRateBps: formData.get("successRateBps"),
+    averageLatencyMs: formData.get("averageLatencyMs") || undefined
+  });
+  if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid payment route." };
+
+  const provider = await prisma.paymentProviderConfig.findUnique({
+    where: { key: parsed.data.providerKey }
+  });
+  if (!provider) return { error: "Provider configuration does not exist." };
+
+  const route = await prisma.paymentRoute.create({
+    data: {
+      providerConfigId: provider.id,
+      flow: parsed.data.flow,
+      currencyCode: parsed.data.currencyCode,
+      countryCode: parsed.data.countryCode || null,
+      minAmount:
+        typeof parsed.data.minAmount === "number" && !Number.isNaN(parsed.data.minAmount)
+          ? parsed.data.minAmount
+          : null,
+      maxAmount:
+        typeof parsed.data.maxAmount === "number" && !Number.isNaN(parsed.data.maxAmount)
+          ? parsed.data.maxAmount
+          : null,
+      providerCostBps: parsed.data.providerCostBps,
+      providerCostFlat: parsed.data.providerCostFlat,
+      priority: parsed.data.priority,
+      successRateBps: parsed.data.successRateBps,
+      averageLatencyMs:
+        typeof parsed.data.averageLatencyMs === "number" && !Number.isNaN(parsed.data.averageLatencyMs)
+          ? parsed.data.averageLatencyMs
+          : null
+    }
+  });
+
+  await writeAuditLog({
+    actorType: "admin",
+    adminUserId: admin.id,
+    action: "payment_route.created",
+    targetType: "PaymentRoute",
+    targetId: route.id,
+    metadata: parsed.data
+  });
+  revalidatePath("/admin/routes");
+  return { success: "Payment route created." };
+}
+
+export async function updateRouteHealthAction(
+  _prev: FormState,
+  formData: FormData
+): Promise<FormState> {
+  const admin = await requireAdmin(["SUPER_ADMIN"]);
+  const parsed = routeHealthSchema.safeParse({
+    id: formData.get("id"),
+    health: formData.get("health")
+  });
+  if (!parsed.success) return { error: "Invalid route health update." };
+
+  const updated = await prisma.paymentRoute.update({
+    where: { id: parsed.data.id },
+    data: { health: parsed.data.health, lastHealthAt: new Date() }
+  });
+  await writeAuditLog({
+    actorType: "admin",
+    adminUserId: admin.id,
+    action: "payment_route.health_updated",
+    targetType: "PaymentRoute",
+    targetId: updated.id,
+    metadata: { health: updated.health }
+  });
+  revalidatePath("/admin/routes");
+  return { success: "Route health updated." };
 }

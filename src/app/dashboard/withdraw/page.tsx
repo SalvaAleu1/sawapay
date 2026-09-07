@@ -21,7 +21,7 @@ export default function WithdrawPage() {
   return (
     <div className="max-w-md">
       <h1 className="text-xl font-bold text-ink-900 mb-1">Withdraw</h1>
-      <p className="text-sm text-ink-800/60 mb-6">Withdrawal fee is 3.5%, calculated automatically.</p>
+      <p className="text-sm text-ink-800/60 mb-6">Withdrawal pricing is calculated automatically from the selected rail's cost, SawaPay operating cost, risk and margin guardrails.</p>
 
       <form action={formAction} className="card p-6 space-y-4">
         <div className="grid grid-cols-2 gap-3">
@@ -51,9 +51,9 @@ export default function WithdrawPage() {
           <input name="destinationDetail" required minLength={3} className="mt-1 w-full rounded-lg border border-sand-100 px-3 py-2 text-sm" />
         </div>
         <div>
-          <label className="text-sm font-medium text-ink-800">Provider (optional)</label>
+          <label className="text-sm font-medium text-ink-800">Preferred provider (optional)</label>
           <select name="providerKey" className="mt-1 w-full rounded-lg border border-sand-100 px-3 py-2 text-sm">
-            <option value="">None / manual processing</option>
+            <option value="">Automatic / manual where applicable</option>
             <option value="mtn_momo">MTN Mobile Money</option>
           </select>
         </div>
