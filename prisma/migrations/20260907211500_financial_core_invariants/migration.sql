@@ -15,6 +15,125 @@ ALTER TABLE "WalletBalance"
 ALTER TABLE "JournalLine"
   ADD CONSTRAINT "JournalLine_amount_positive" CHECK ("amount" > 0);
 
+
+-- Backfill the new accounting ledger from any pre-existing wallet balances.
+-- This migration runs once. Future movements are journaled by application code.
+INSERT INTO "LedgerAccount" (
+  "id", "accountCode", "ownerType", "ownerId", "category",
+  "purpose", "currencyCode", "isActive", "createdAt", "updatedAt"
+)
+SELECT
+  'phase8_user_' || md5(w."userId" || ':' || wb."currencyCode"),
+  'USER:' || w."userId" || ':WALLET:' || wb."currencyCode",
+  'USER'::"LedgerAccountOwnerType",
+  w."userId",
+  'LIABILITY'::"LedgerAccountCategory",
+  'CUSTOMER_WALLET',
+  wb."currencyCode",
+  true,
+  CURRENT_TIMESTAMP,
+  CURRENT_TIMESTAMP
+FROM "WalletBalance" wb
+JOIN "Wallet" w ON w."id" = wb."walletId"
+JOIN "User" u ON u."id" = w."userId"
+WHERE wb."balance" > 0
+  AND u."email" <> 'revenue@sawapay.internal'
+ON CONFLICT ("accountCode") DO NOTHING;
+
+INSERT INTO "LedgerAccount" (
+  "id", "accountCode", "ownerType", "ownerId", "category",
+  "purpose", "currencyCode", "isActive", "createdAt", "updatedAt"
+)
+SELECT DISTINCT
+  'phase8_revenue_' || md5(wb."currencyCode"),
+  'SYS:REVENUE:' || wb."currencyCode",
+  'SYSTEM'::"LedgerAccountOwnerType",
+  NULL,
+  'REVENUE'::"LedgerAccountCategory",
+  'TRANSACTION_FEE_REVENUE',
+  wb."currencyCode",
+  true,
+  CURRENT_TIMESTAMP,
+  CURRENT_TIMESTAMP
+FROM "WalletBalance" wb
+JOIN "Wallet" w ON w."id" = wb."walletId"
+JOIN "User" u ON u."id" = w."userId"
+WHERE wb."balance" > 0
+  AND u."email" = 'revenue@sawapay.internal'
+ON CONFLICT ("accountCode") DO NOTHING;
+
+INSERT INTO "LedgerAccount" (
+  "id", "accountCode", "ownerType", "ownerId", "category",
+  "purpose", "currencyCode", "isActive", "createdAt", "updatedAt"
+)
+SELECT DISTINCT
+  'phase8_opening_' || md5(wb."currencyCode"),
+  'SYS:OPENING_CLEARING:' || wb."currencyCode",
+  'SYSTEM'::"LedgerAccountOwnerType",
+  NULL,
+  'ASSET'::"LedgerAccountCategory",
+  'OPENING_BALANCE_CLEARING',
+  wb."currencyCode",
+  true,
+  CURRENT_TIMESTAMP,
+  CURRENT_TIMESTAMP
+FROM "WalletBalance" wb
+WHERE wb."balance" > 0
+ON CONFLICT ("accountCode") DO NOTHING;
+
+INSERT INTO "JournalEntry" (
+  "id", "reference", "transactionId", "status", "description",
+  "metadata", "postedAt", "createdAt"
+)
+SELECT
+  'phase8_journal_' || md5(wb."id"),
+  'SPJ-MIGRATION-' || upper(md5(wb."id")),
+  NULL,
+  'POSTED'::"JournalStatus",
+  'Phase 8 opening balance migration',
+  jsonb_build_object('walletBalanceId', wb."id"),
+  CURRENT_TIMESTAMP,
+  CURRENT_TIMESTAMP
+FROM "WalletBalance" wb
+WHERE wb."balance" > 0;
+
+INSERT INTO "JournalLine" (
+  "id", "journalEntryId", "ledgerAccountId", "direction", "amount", "createdAt"
+)
+SELECT
+  'phase8_debit_' || md5(wb."id"),
+  'phase8_journal_' || md5(wb."id"),
+  opening_account."id",
+  'DEBIT'::"LedgerDirection",
+  wb."balance",
+  CURRENT_TIMESTAMP
+FROM "WalletBalance" wb
+JOIN "LedgerAccount" opening_account
+  ON opening_account."accountCode" = 'SYS:OPENING_CLEARING:' || wb."currencyCode"
+WHERE wb."balance" > 0;
+
+INSERT INTO "JournalLine" (
+  "id", "journalEntryId", "ledgerAccountId", "direction", "amount", "createdAt"
+)
+SELECT
+  'phase8_credit_' || md5(wb."id"),
+  'phase8_journal_' || md5(wb."id"),
+  destination_account."id",
+  'CREDIT'::"LedgerDirection",
+  wb."balance",
+  CURRENT_TIMESTAMP
+FROM "WalletBalance" wb
+JOIN "Wallet" w ON w."id" = wb."walletId"
+JOIN "User" u ON u."id" = w."userId"
+JOIN "LedgerAccount" destination_account
+  ON destination_account."accountCode" =
+    CASE
+      WHEN u."email" = 'revenue@sawapay.internal'
+        THEN 'SYS:REVENUE:' || wb."currencyCode"
+      ELSE 'USER:' || w."userId" || ':WALLET:' || wb."currencyCode"
+    END
+WHERE wb."balance" > 0;
+
 CREATE OR REPLACE FUNCTION "sawapay_validate_posted_journal"()
 RETURNS trigger
 LANGUAGE plpgsql
