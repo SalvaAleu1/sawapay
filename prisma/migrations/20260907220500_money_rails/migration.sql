@@ -81,6 +81,20 @@ CREATE UNIQUE INDEX "BankFundingInstruction_transactionId_key" ON "BankFundingIn
 CREATE UNIQUE INDEX "BankFundingInstruction_reference_key" ON "BankFundingInstruction"("reference");
 CREATE INDEX "BankFundingInstruction_status_expiresAt_idx" ON "BankFundingInstruction"("status","expiresAt");
 
+CREATE TABLE "BankPayoutInstruction" (
+  "id" TEXT NOT NULL,
+  "transactionId" TEXT NOT NULL,
+  "beneficiaryName" TEXT NOT NULL,
+  "accountNumberEncrypted" TEXT NOT NULL,
+  "accountNumberMasked" TEXT NOT NULL,
+  "bankName" TEXT NOT NULL,
+  "bankCode" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "BankPayoutInstruction_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX "BankPayoutInstruction_transactionId_key" ON "BankPayoutInstruction"("transactionId");
+CREATE INDEX "BankPayoutInstruction_bankName_createdAt_idx" ON "BankPayoutInstruction"("bankName","createdAt");
+
 CREATE TABLE "SettlementBatch" (
   "id" TEXT NOT NULL,
   "reference" TEXT NOT NULL,
@@ -150,6 +164,8 @@ ALTER TABLE "BankFundingInstruction" ADD CONSTRAINT "BankFundingInstruction_tran
   FOREIGN KEY ("transactionId") REFERENCES "Transaction"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "BankFundingInstruction" ADD CONSTRAINT "BankFundingInstruction_settlementAccountId_fkey"
   FOREIGN KEY ("settlementAccountId") REFERENCES "BankSettlementAccount"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "BankPayoutInstruction" ADD CONSTRAINT "BankPayoutInstruction_transactionId_fkey"
+  FOREIGN KEY ("transactionId") REFERENCES "Transaction"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "SettlementBatch" ADD CONSTRAINT "SettlementBatch_bankSettlementAccountId_fkey"
   FOREIGN KEY ("bankSettlementAccountId") REFERENCES "BankSettlementAccount"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "SettlementBatch" ADD CONSTRAINT "SettlementBatch_createdByAdminId_fkey"
