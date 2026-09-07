@@ -222,6 +222,18 @@ export async function initiateWithdrawal(params: InitiateWithdrawalParams) {
         ]
       });
 
+      if (routeSelection) {
+        await tx.providerMovement.create({
+          data: {
+            transactionId: transaction.id,
+            providerKey: routeSelection.ranked.route.providerConfig.key,
+            flow: "PAYOUT",
+            requestReference: reference,
+            status: "PENDING"
+          }
+        });
+      }
+
       await tx.withdrawal.create({
         data: {
           transactionId: transaction.id,
@@ -272,6 +284,15 @@ export async function initiateWithdrawal(params: InitiateWithdrawalParams) {
             providerKind: routeSelection.ranked.route.providerConfig.kind
           }
         });
+        await tx.providerMovement.update({
+          where: { transactionId: result.transaction.id },
+          data: {
+            providerReference: payoutResult.providerReference,
+            providerStatus: "PENDING",
+            status: "PENDING",
+            rawResponse: payoutResult.raw ? JSON.parse(JSON.stringify(payoutResult.raw)) : undefined
+          }
+        });
       });
     } catch (error) {
       const reason =
@@ -315,6 +336,15 @@ export async function completeWithdrawal(
       data: {
         status: "COMPLETED",
         providerReference
+      }
+    });
+    await tx.providerMovement.updateMany({
+      where: { transactionId },
+      data: {
+        status: "COMPLETED",
+        providerStatus: "SUCCESSFUL",
+        providerReference: providerReference ?? existing.providerReference,
+        lastPolledAt: new Date()
       }
     });
     await writeAuditLog(
@@ -384,6 +414,10 @@ export async function reverseWithdrawal(transactionId: string, reason: string) {
       await tx.withdrawal.update({
         where: { transactionId },
         data: { status: "REVERSED" }
+      });
+      await tx.providerMovement.updateMany({
+        where: { transactionId },
+        data: { status: "FAILED", providerStatus: "FAILED" }
       });
 
       await writeAuditLog(
