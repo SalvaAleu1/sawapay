@@ -655,15 +655,15 @@ model InternalTransfer {
   id                         String                 @id @default(cuid())
   transactionId              String                 @unique
   transaction                Transaction            @relation(fields: [transactionId], references: [id], onDelete: Cascade)
-  senderAccountNumberSnapshot String
-  recipientAccountNumberSnapshot String
+  senderIdentifierSnapshot String
+  recipientIdentifierSnapshot String
   classification             TransferClassification
   senderCountryCode          String
   recipientCountryCode       String
   createdAt                  DateTime               @default(now())
 
   @@index([classification, createdAt])
-  @@index([recipientAccountNumberSnapshot, createdAt])
+  @@index([recipientIdentifierSnapshot, createdAt])
 }
 
 model ProviderMovement {
