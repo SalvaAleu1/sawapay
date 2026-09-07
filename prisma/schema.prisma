@@ -67,6 +67,28 @@ enum LedgerDirection {
   CREDIT
 }
 
+enum LedgerAccountCategory {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+  CLEARING
+}
+
+enum LedgerAccountOwnerType {
+  SYSTEM
+  USER
+  BUSINESS
+  PROVIDER
+}
+
+enum JournalStatus {
+  PENDING
+  POSTED
+  REVERSED
+}
+
 enum ProviderKind {
   MOBILE_MONEY
   BANK
@@ -219,6 +241,7 @@ model Currency {
   exchangeRatesAsQuote ExchangeRate[] @relation("QuoteCurrency")
   walletBalances       WalletBalance[]
   transactions         Transaction[]
+  ledgerAccounts       LedgerAccount[]
 }
 
 // Rate to convert 1 unit of baseCurrency into quoteCurrency.
@@ -283,6 +306,61 @@ model LedgerEntry {
 }
 
 // ---------------------------------------------------------------
+// General ledger foundation
+// ---------------------------------------------------------------
+
+model LedgerAccount {
+  id           String                 @id @default(cuid())
+  accountCode  String                 @unique
+  ownerType    LedgerAccountOwnerType
+  ownerId      String?
+  category     LedgerAccountCategory
+  purpose      String
+  currencyCode String
+  currency     Currency               @relation(fields: [currencyCode], references: [code], onDelete: Restrict)
+  isActive     Boolean                @default(true)
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+
+  journalLines JournalLine[]
+
+  @@index([ownerType, ownerId])
+  @@index([category, currencyCode])
+  @@index([currencyCode, isActive])
+}
+
+model JournalEntry {
+  id            String        @id @default(cuid())
+  reference     String        @unique
+  transactionId String?
+  transaction   Transaction?  @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  status        JournalStatus @default(PENDING)
+  description   String?
+  metadata      Json?
+  postedAt      DateTime?
+  createdAt     DateTime      @default(now())
+
+  lines JournalLine[]
+
+  @@index([transactionId])
+  @@index([status, createdAt])
+}
+
+model JournalLine {
+  id              String          @id @default(cuid())
+  journalEntryId  String
+  journalEntry    JournalEntry    @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
+  ledgerAccountId String
+  ledgerAccount   LedgerAccount   @relation(fields: [ledgerAccountId], references: [id], onDelete: Restrict)
+  direction       LedgerDirection
+  amount          Decimal         @db.Decimal(24, 8)
+  createdAt       DateTime        @default(now())
+
+  @@index([journalEntryId])
+  @@index([ledgerAccountId, createdAt])
+}
+
+// ---------------------------------------------------------------
 // Transactions
 // ---------------------------------------------------------------
 
@@ -311,8 +389,9 @@ model Transaction {
   updatedAt         DateTime          @updatedAt
   completedAt       DateTime?
 
-  ledgerEntries LedgerEntry[]
-  webhookEvents WebhookEvent[]
+  ledgerEntries  LedgerEntry[]
+  journalEntries JournalEntry[]
+  webhookEvents  WebhookEvent[]
   merchantPayment MerchantPayment?
   deposit         Deposit?
   withdrawal      Withdrawal?
