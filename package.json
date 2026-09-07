@@ -19,7 +19,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "postinstall": "prisma generate",
     "test:financial-core": "node --conditions=react-server --import tsx scripts/verify-financial-core.ts",
-    "test:pricing-risk-routing": "node --conditions=react-server --import tsx scripts/verify-pricing-risk-routing.ts"
+    "test:pricing-risk-routing": "node --conditions=react-server --import tsx scripts/verify-pricing-risk-routing.ts",
+    "test:money-rails": "node --conditions=react-server --import tsx scripts/verify-money-rails.ts"
   },
   "dependencies": {
     "@prisma/client": "5.19.1",
