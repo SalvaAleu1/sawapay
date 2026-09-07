@@ -244,3 +244,36 @@ export const routeHealthSchema = z.object({
   id: z.string().min(1),
   health: z.enum(["UNKNOWN","HEALTHY","DEGRADED","DOWN"])
 });
+
+
+export const bankSettlementAccountSchema = z.object({
+  bankName: z.string().trim().min(2).max(160),
+  accountName: z.string().trim().min(2).max(160),
+  accountNumber: z.string().trim().min(4).max(80),
+  currencyCode,
+  countryCode: z.string().trim().regex(/^[A-Z]{2}$/),
+  bankCode: z.string().trim().max(40).optional(),
+  branchCode: z.string().trim().max(40).optional(),
+  swiftCode: z.string().trim().max(20).optional()
+});
+
+export const bankReconciliationSchema = z.object({
+  fundingReference: z.string().trim().min(4).max(80),
+  externalReference: z.string().trim().min(2).max(120),
+  amount: z.coerce.number().positive(),
+  currencyCode
+});
+
+export const settlementBatchCreateSchema = z.object({
+  currencyCode,
+  bankSettlementAccountId: z.string().min(1)
+});
+
+export const settlementBatchSubmitSchema = z.object({
+  batchId: z.string().min(1)
+});
+
+export const settlementItemSettleSchema = z.object({
+  itemId: z.string().min(1),
+  externalReference: z.string().trim().min(2).max(120)
+});
