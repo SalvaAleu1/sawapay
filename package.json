@@ -18,7 +18,8 @@
     "db:migrate:dev": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
     "postinstall": "prisma generate",
-    "test:financial-core": "node --conditions=react-server --import tsx scripts/verify-financial-core.ts"
+    "test:financial-core": "node --conditions=react-server --import tsx scripts/verify-financial-core.ts",
+    "test:pricing-risk-routing": "node --conditions=react-server --import tsx scripts/verify-pricing-risk-routing.ts"
   },
   "dependencies": {
     "@prisma/client": "5.19.1",
