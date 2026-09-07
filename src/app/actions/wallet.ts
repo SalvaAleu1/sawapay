@@ -10,7 +10,8 @@ import { initiateWithdrawal } from "@/lib/withdrawals";
 import { sendMoneySchema, payMerchantSchema, depositSchema, withdrawalSchema, setPinSchema } from "@/lib/validation";
 import { writeAuditLog } from "@/lib/audit";
 import { previewInternalTransfer } from "@/lib/transfers";
-import { transferPreviewSchema } from "@/lib/validation";
+import { transferPreviewSchema, exchangeCurrencySchema } from "@/lib/validation";
+import { executeExchange } from "@/lib/exchange";
 
 export interface FormState {
   error?: string;
@@ -71,7 +72,7 @@ export async function previewTransferAction(
   }
 }
 
-async function assertPin(userId: string, pin: string) {
+export async function assertTransactionPin(userId: string, pin: string) {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
   if (!user.transactionPinHash) {
     throw new LedgerError("PIN_NOT_SET", "Set a transaction PIN in Settings before sending money.");
@@ -108,7 +109,7 @@ export async function sendMoneyAction(_prev: FormState, formData: FormData): Pro
   if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid input" };
 
   try {
-    await assertPin(user.id, parsed.data.pin);
+    await assertTransactionPin(user.id, parsed.data.pin);
     const result = await transferFunds({
       senderUserId: user.id,
       recipientAccountNumber: parsed.data.recipientAccountNumber,
@@ -137,7 +138,7 @@ export async function payMerchantAction(_prev: FormState, formData: FormData): P
   if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid input" };
 
   try {
-    await assertPin(user.id, parsed.data.pin);
+    await assertTransactionPin(user.id, parsed.data.pin);
     const result = await payMerchant({
       payerUserId: user.id,
       merchantCode: parsed.data.merchantCode,
@@ -203,7 +204,7 @@ export async function withdrawAction(_prev: FormState, formData: FormData): Prom
   if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid input" };
 
   try {
-    await assertPin(user.id, parsed.data.pin);
+    await assertTransactionPin(user.id, parsed.data.pin);
     const result = await initiateWithdrawal({ userId: user.id, ...parsed.data });
     revalidatePath("/dashboard");
     return { success: `Withdrawal request created (reference ${result.reference}). Status: ${result.status}.` };
@@ -211,6 +212,33 @@ export async function withdrawAction(_prev: FormState, formData: FormData): Prom
     if (err instanceof LedgerError) return { error: err.message };
     if (err instanceof Error) return { error: err.message };
     return { error: "Something went wrong. Please try again." };
+  }
+}
+
+export async function exchangeCurrencyAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const parsed = exchangeCurrencySchema.safeParse({
+    fromCurrencyCode: formData.get("fromCurrencyCode"),
+    toCurrencyCode: formData.get("toCurrencyCode"),
+    amount: formData.get("amount"),
+    pin: formData.get("pin")
+  });
+  if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid exchange." };
+
+  try {
+    await assertTransactionPin(user.id, parsed.data.pin);
+    const result = await executeExchange({
+      userId: user.id,
+      fromCurrencyCode: parsed.data.fromCurrencyCode,
+      toCurrencyCode: parsed.data.toCurrencyCode,
+      amount: parsed.data.amount
+    });
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard/exchange");
+    return { success: `Converted ${result.sourceAmount} ${result.fromCurrencyCode} to ${result.destinationAmount} ${result.toCurrencyCode}. Reference ${result.reference}.` };
+  } catch (err) {
+    if (err instanceof LedgerError) return { error: err.message };
+    return { error: err instanceof Error ? err.message : "Currency exchange failed." };
   }
 }
 

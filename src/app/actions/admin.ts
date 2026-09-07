@@ -26,6 +26,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { generatePersonalAccountNumber, generateMerchantCode } from "@/lib/accountNumber";
 import { refreshUserActivation } from "@/lib/onboarding/activation";
 import { registerBankSettlementAccount } from "@/lib/bank/instructions";
+import { createNotification } from "@/lib/notifications";
 import {
   reconcileBankDeposit,
   createSettlementBatch,
@@ -120,6 +121,14 @@ export async function reviewKycAction(_prev: FormState, formData: FormData): Pro
     );
   });
 
+  await createNotification({
+    userId: submission.userId,
+    category: "compliance",
+    title: `KYC ${parsed.data.decision === "APPROVED" ? "approved" : parsed.data.decision === "REJECTED" ? "rejected" : "needs more information"}`,
+    body: parsed.data.notes || (parsed.data.decision === "APPROVED" ? "Your identity verification was approved." : parsed.data.decision === "REJECTED" ? "Your identity verification was not approved. Contact SawaPay support if you need clarification." : "SawaPay compliance needs more information before completing your identity verification."),
+    email: true
+  }).catch((error) => console.error("notification enqueue failed", error));
+
   revalidatePath("/admin/kyc");
   revalidatePath("/dashboard");
   return { success: `KYC submission ${parsed.data.decision.toLowerCase().replaceAll("_", " ")}.` };
@@ -201,6 +210,14 @@ export async function reviewKybAction(_prev: FormState, formData: FormData): Pro
       tx
     );
   });
+
+  await createNotification({
+    userId: submission.businessAccount.userId,
+    category: "compliance",
+    title: `KYB ${parsed.data.decision === "APPROVED" ? "approved" : parsed.data.decision === "REJECTED" ? "rejected" : "needs more information"}`,
+    body: parsed.data.notes || (parsed.data.decision === "APPROVED" ? "Your business verification was approved and your merchant identity is active." : parsed.data.decision === "REJECTED" ? "Your business verification was not approved. Contact SawaPay support if you need clarification." : "SawaPay compliance needs more information before completing your business verification."),
+    email: true
+  }).catch((error) => console.error("notification enqueue failed", error));
 
   revalidatePath("/admin/kyb");
   revalidatePath("/business/dashboard");

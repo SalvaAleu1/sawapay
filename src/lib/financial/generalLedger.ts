@@ -80,6 +80,16 @@ export async function getPayoutClearingAccount(tx: FinancialTx, currencyCode: st
   });
 }
 
+export async function getFxClearingAccount(tx: FinancialTx, currencyCode: string) {
+  return ensureLedgerAccount(tx, {
+    accountCode: "SYS:FX_CLEARING:" + currencyCode,
+    ownerType: "SYSTEM",
+    category: "CLEARING",
+    purpose: "FOREIGN_EXCHANGE_CLEARING",
+    currencyCode
+  });
+}
+
 export interface JournalLineInput {
   ledgerAccountId: string;
   direction: LedgerDirection;

@@ -2,9 +2,7 @@
   "name": "sawapay",
   "version": "0.1.0",
   "private": true,
-  "engines": {
-    "node": ">=18.18.0"
-  },
+  "engines": { "node": ">=18.18.0" },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -20,7 +18,8 @@
     "postinstall": "prisma generate",
     "test:financial-core": "node --conditions=react-server --import tsx scripts/verify-financial-core.ts",
     "test:pricing-risk-routing": "node --conditions=react-server --import tsx scripts/verify-pricing-risk-routing.ts",
-    "test:money-rails": "node --conditions=react-server --import tsx scripts/verify-money-rails.ts"
+    "test:money-rails": "node --conditions=react-server --import tsx scripts/verify-money-rails.ts",
+    "test:fx-notifications-compliance": "node --conditions=react-server --import tsx scripts/verify-fx-notifications-compliance.ts"
   },
   "dependencies": {
     "@prisma/client": "5.19.1",
