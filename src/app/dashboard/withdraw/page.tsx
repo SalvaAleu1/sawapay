@@ -67,9 +67,10 @@ export default function WithdrawPage() {
         <div>
           <label className="text-sm font-medium text-ink-800">Preferred provider (optional)</label>
           <select name="providerKey" className="mt-1 w-full rounded-lg border border-sand-100 px-3 py-2 text-sm">
-            <option value="">Automatic / manual where applicable</option>
+            <option value="">Manual / bank settlement where applicable</option>
             <option value="mtn_momo">MTN Mobile Money</option>
           </select>
+          <p className="mt-1 text-xs text-ink-800/50">MTN applies to mobile-money withdrawals. Bank withdrawals use the encrypted settlement workflow.</p>
         </div>
         <div>
           <label className="text-sm font-medium text-ink-800">Transaction PIN</label>
