@@ -3,7 +3,7 @@ import { Decimal } from "@prisma/client/runtime/library";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { decryptSecret } from "@/lib/security/secretBox";
-import { createBankReference, encryptedSettlementAccountData } from "@/lib/bank/instructions";
+import { createBankReference } from "@/lib/bank/instructions";
 import { LedgerError } from "@/lib/financial/errors";
 import { confirmDeposit } from "@/lib/deposits";
 import { completeWithdrawal } from "@/lib/withdrawals";
