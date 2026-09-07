@@ -253,3 +253,82 @@ ALTER TABLE "RoutingDecision"
   ADD CONSTRAINT "RoutingDecision_paymentRouteId_fkey"
   FOREIGN KEY ("paymentRouteId") REFERENCES "PaymentRoute"("id")
   ON DELETE RESTRICT ON UPDATE CASCADE;
+
+
+-- Default dynamic pricing policies. These are guardrailed cost models,
+-- not fixed customer percentages. Administrators can replace/override them later.
+INSERT INTO "PricingRule" (
+  "id","name","operation","providerKey","currencyCode","countryCode",
+  "networkCostBps","operationalCostBps","operationalCostFlat","riskBufferMaxBps",
+  "marginBps","minimumFee","maximumFee","minimumEffectiveBps","maximumEffectiveBps",
+  "chargeMode","priority","isActive","startsAt","createdAt","updatedAt"
+) VALUES
+(
+  'pricing_default_standard_transfer',
+  'Default internal transfer pricing',
+  'STANDARD_TRANSFER',NULL,NULL,NULL,
+  2,3,0,10,5,NULL,NULL,0,50,
+  'SENDER_ADDED',10,true,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+),
+(
+  'pricing_default_cross_border',
+  'Default cross-border wallet pricing',
+  'CROSS_BORDER_TRANSFER',NULL,NULL,NULL,
+  15,10,0,25,25,NULL,NULL,40,150,
+  'SENDER_ADDED',10,true,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+),
+(
+  'pricing_default_merchant',
+  'Default merchant payment pricing',
+  'MERCHANT_PAYMENT',NULL,NULL,NULL,
+  20,10,0,30,30,NULL,NULL,50,250,
+  'RECIPIENT_DEDUCTED',10,true,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+),
+(
+  'pricing_default_withdrawal',
+  'Default withdrawal pricing',
+  'WITHDRAWAL',NULL,NULL,NULL,
+  15,10,0,30,25,NULL,NULL,50,350,
+  'SENDER_ADDED',10,true,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+);
+
+-- Default risk controls. Amount rules operate on USD-equivalent values.
+INSERT INTO "RiskRule" (
+  "id","key","name","metric","operation","threshold","windowSeconds",
+  "action","scoreImpact","priority","isActive","createdAt","updatedAt"
+) VALUES
+(
+  'risk_single_5000_review',
+  'single_amount_5000_review',
+  'Review unusually large single transactions',
+  'SINGLE_AMOUNT_USD',NULL,5000,NULL,
+  'REVIEW',40,50,true,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+),
+(
+  'risk_hourly_count_review',
+  'hourly_count_20_review',
+  'Review high hourly transaction velocity',
+  'WINDOW_COUNT',NULL,20,3600,
+  'REVIEW',30,40,true,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+),
+(
+  'risk_daily_volume_review',
+  'daily_volume_10000_review',
+  'Review high daily outgoing volume',
+  'WINDOW_VOLUME_USD',NULL,10000,86400,
+  'REVIEW',40,40,true,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+),
+(
+  'risk_failed_pin_block',
+  'failed_pin_5_block',
+  'Block transactions after repeated PIN failures',
+  'FAILED_PIN_ATTEMPTS',NULL,5,NULL,
+  'BLOCK',100,100,true,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+),
+(
+  'risk_open_high_case_block',
+  'open_high_risk_case_block',
+  'Block when a high-risk compliance case is already open',
+  'OPEN_HIGH_RISK_CASES',NULL,1,NULL,
+  'BLOCK',100,100,true,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+);
