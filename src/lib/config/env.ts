@@ -9,7 +9,8 @@ const serverEnvSchema = z.object({
   ENCRYPTION_KEY: z.string().min(32),
   SAWAPAY_ENVIRONMENT: z.enum(["development", "test", "sandbox", "production"]).default("development"),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
-  API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(60).max(10000).default(600)
+  API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(60).max(10000).default(600),
+  OPS_CYCLE_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(50)
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

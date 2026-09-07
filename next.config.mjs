@@ -1,9 +1,13 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  poweredByHeader: false,
   experimental: {
     serverActions: {
-      bodySizeLimit: "2mb"
+      // KYC/KYB accepts multiple files up to 10 MB each. Keep this above
+      // the aggregate form payload while storage validation still enforces
+      // the per-document 10 MB ceiling.
+      bodySizeLimit: "24mb"
     }
   }
 };
