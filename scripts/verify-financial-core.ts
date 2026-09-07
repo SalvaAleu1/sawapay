@@ -4,7 +4,7 @@ import {
   generateMerchantCode,
   generatePersonalAccountNumber
 } from "../src/lib/accountNumber";
-import { ensureWallet, transferFunds } from "../src/lib/ledger";
+import { transferFunds } from "../src/lib/ledger";
 import { initiateDeposit, confirmDeposit } from "../src/lib/deposits";
 import { reserveAvailable, releaseReserved } from "../src/lib/financial/walletEngine";
 import { resolvePaymentIdentity } from "../src/lib/identity/paymentIdentity";
@@ -83,6 +83,8 @@ async function main() {
     }
   });
 
+  const senderWallet = await prisma.wallet.findUniqueOrThrow({ where: { userId: sender.id } });
+
   const resolved = await resolvePaymentIdentity(secondAccountNumber);
   assert.equal(resolved.kind, "PERSONAL");
   assert.equal(resolved.userId, recipient.id);
@@ -97,7 +99,7 @@ async function main() {
   const pendingBefore = await prisma.walletBalance.findUniqueOrThrow({
     where: {
       walletId_currencyCode: {
-        walletId: (await ensureWallet(prisma as never, sender.id)).id,
+        walletId: senderWallet.id,
         currencyCode: "USD"
       }
     }
@@ -107,7 +109,6 @@ async function main() {
 
   await confirmDeposit(deposit.transactionId, "ci-confirmation");
 
-  const senderWallet = await prisma.wallet.findUniqueOrThrow({ where: { userId: sender.id } });
   const senderAfterDeposit = await prisma.walletBalance.findUniqueOrThrow({
     where: {
       walletId_currencyCode: {
