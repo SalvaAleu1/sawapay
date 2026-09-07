@@ -1349,3 +1349,30 @@ model RateLimitBucket {
   @@unique([scope, keyHash, windowStart])
   @@index([expiresAt])
 }
+
+
+// ---------------------------------------------------------------
+// Operations scheduling / observability
+// ---------------------------------------------------------------
+
+model OpsJobLease {
+  jobName    String   @id
+  leaseOwner String
+  leaseUntil DateTime
+  updatedAt  DateTime @updatedAt
+}
+
+model OpsJobRun {
+  id          String    @id @default(cuid())
+  jobName     String
+  status      String
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+  durationMs  Int?
+  summary     Json?
+  lastError   String?
+  createdAt   DateTime  @default(now())
+
+  @@index([jobName, startedAt])
+  @@index([status, startedAt])
+}

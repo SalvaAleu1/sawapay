@@ -27,7 +27,11 @@
     "ops:readiness": "node --conditions=react-server --import tsx scripts/check-production-readiness.ts",
     "ops:integrity": "node --conditions=react-server --import tsx scripts/audit-financial-integrity.ts",
     "db:backup": "node scripts/backup-database.mjs",
-    "db:restore": "node scripts/restore-database.mjs"
+    "db:restore": "node scripts/restore-database.mjs",
+    "test:ops-observability": "node --conditions=react-server --import tsx scripts/verify-ops-observability.ts",
+    "ops:cycle": "node --conditions=react-server --import tsx scripts/run-ops-cycle.ts",
+    "security:smoke": "node scripts/security-smoke.mjs",
+    "load:smoke": "node scripts/load-smoke.mjs"
   },
   "dependencies": {
     "@prisma/client": "5.19.1",

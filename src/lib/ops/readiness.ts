@@ -115,12 +115,13 @@ export async function getReadinessSnapshot(): Promise<ReadinessSnapshot> {
       looksPlaceholder(env.AUTH_SECRET) ||
       looksPlaceholder(env.ENCRYPTION_KEY) ||
       env.AUTH_SECRET === env.ENCRYPTION_KEY ||
-      !configuredSecret("OPS_AUDIT_SECRET");
+      !configuredSecret("OPS_AUDIT_SECRET") ||
+      !configuredSecret("OPS_SCHEDULER_SECRET");
     checks.push({
       name: "production_secrets",
       status: secretFailure ? "fail" : "ok",
       message: secretFailure
-        ? "Production secrets are incomplete, placeholder-like, reused, or missing the operations audit secret."
+        ? "Production secrets are incomplete, placeholder-like, reused, or missing an operations audit/scheduler secret."
         : "Core production secrets passed structural checks."
     });
 
