@@ -38,6 +38,8 @@ export default function KycPage() {
           <select name="idType" className="mt-1 w-full rounded-lg border border-sand-100 px-3 py-2 text-sm">
             <option value="national_id">National ID</option>
             <option value="passport">Passport</option>
+            <option value="drivers_license">Driver's licence</option>
+            <option value="resident_card">Resident card</option>
           </select>
         </div>
         <div>
@@ -50,10 +52,7 @@ export default function KycPage() {
         </div>
 
         <p className="text-xs text-ink-800/50">
-          Document upload (ID scan / selfie) requires object storage to be configured
-          (STORAGE_PROVIDER in your environment). Once configured, this form can attach files via
-          the KycDocument model — see src/lib/ for the schema and extend this action to accept
-          file uploads through your storage adapter.
+          Your permanent SP account number is generated only after KYC approval. Identity documents and selfie/liveness evidence attach through the KycDocument storage adapter; the current sandbox uses manual review until an external verification provider is activated.
         </p>
 
         {state.error && <p className="text-sm text-red-600">{state.error}</p>}
