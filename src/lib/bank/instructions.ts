@@ -1,6 +1,7 @@
 import "server-only";
 import crypto from "node:crypto";
 import type { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/db";
 import { Decimal } from "@prisma/client/runtime/library";
 import { encryptSecret, decryptSecret } from "@/lib/security/secretBox";
 import { LedgerError } from "@/lib/financial/errors";
@@ -105,4 +106,20 @@ export function encryptedSettlementAccountData(args: {
     branchCode: args.branchCode,
     swiftCode: args.swiftCode
   };
+}
+
+
+export async function registerBankSettlementAccount(args: {
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  currencyCode: string;
+  countryCode: string;
+  bankCode?: string;
+  branchCode?: string;
+  swiftCode?: string;
+}) {
+  return prisma.bankSettlementAccount.create({
+    data: encryptedSettlementAccountData(args)
+  });
 }
