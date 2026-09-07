@@ -1,7 +1,4 @@
-// Provider abstraction (spec section 17 & 62). SawaPay's wallet/ledger
-// is fully decoupled from any specific payment rail. A provider is
-// only ever reported as connected/live when real credentials are
-// present in the environment — it is never simulated in production.
+// Provider abstraction. Wallet/ledger state is independent of any rail.
 
 export type ProviderConnectionState = "NOT_CONFIGURED" | "SANDBOX" | "LIVE";
 
@@ -40,24 +37,40 @@ export interface InitiatePayoutResult {
   raw?: unknown;
 }
 
-/** A provider that can move money in (deposit/collection) or out (withdrawal/payout). */
+export interface ProviderOperationStatus {
+  status: "PENDING" | "COMPLETED" | "FAILED";
+  providerStatus: string;
+  providerReference: string;
+  raw?: unknown;
+}
+
 export interface MoneyMovementProvider {
   key: string;
   displayName: string;
   getStatus(): ProviderStatusInfo;
   initiateCollection(params: InitiateCollectionParams): Promise<InitiateCollectionResult>;
   initiatePayout(params: InitiatePayoutParams): Promise<InitiatePayoutResult>;
-  /** Verifies an inbound webhook/callback signature before it is trusted. */
-  verifyCallbackSignature(rawBody: string, signatureHeader: string | null): boolean;
+  getCollectionStatus(providerReference: string): Promise<ProviderOperationStatus>;
+  getPayoutStatus(providerReference: string): Promise<ProviderOperationStatus>;
 }
 
 export class ProviderNotConfiguredError extends Error {
   constructor(providerKey: string) {
     super(
-      `Payment provider "${providerKey}" is not configured. Add its credentials to your ` +
-        `environment variables (see .env.example) to enable it. SawaPay will not simulate ` +
-        `a successful payment for an unconfigured provider.`
+      `Payment provider "${providerKey}" is not configured. Add its credentials to your environment variables. SawaPay will not simulate a successful payment for an unconfigured provider.`
     );
     this.name = "ProviderNotConfiguredError";
+  }
+}
+
+export class ProviderRequestError extends Error {
+  readonly statusCode: number;
+  readonly responseBody?: string;
+
+  constructor(providerKey: string, statusCode: number, responseBody?: string) {
+    super(`${providerKey} request failed with HTTP ${statusCode}.`);
+    this.name = "ProviderRequestError";
+    this.statusCode = statusCode;
+    this.responseBody = responseBody;
   }
 }
