@@ -1,16 +1,13 @@
 name: SawaPay CI
-
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
-
 jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-
     services:
       postgres:
         image: postgres:16-alpine
@@ -25,7 +22,6 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sawapay
       DIRECT_URL: postgresql://postgres:postgres@localhost:5432/sawapay
@@ -34,7 +30,6 @@ jobs:
       APP_URL: http://localhost:3000
       SAWAPAY_ENVIRONMENT: test
       LOG_LEVEL: error
-
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -47,5 +42,6 @@ jobs:
       - run: npm run test:financial-core
       - run: npm run test:pricing-risk-routing
       - run: npm run test:money-rails
+      - run: npm run test:fx-notifications-compliance
       - run: npm run typecheck
       - run: npm run build

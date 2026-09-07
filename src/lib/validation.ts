@@ -176,6 +176,15 @@ export const exchangeRateUpdateSchema = z.object({
   sellRate: z.coerce.number().positive()
 });
 
+export const exchangeCurrencySchema = z.object({
+  fromCurrencyCode: currencyCode,
+  toCurrencyCode: currencyCode,
+  amount: z.coerce.number().positive(),
+  pin: z.string().regex(/^\d{4}$/, "PIN must be exactly 4 digits")
+}).refine((value) => value.fromCurrencyCode !== value.toCurrencyCode, {
+  message: "Choose two different currencies."
+});
+
 export const kycReviewSchema = z.object({
   kycSubmissionId: z.string().min(1),
   decision: z.enum(["APPROVED", "REJECTED", "REQUIRES_MORE_INFO"]),
