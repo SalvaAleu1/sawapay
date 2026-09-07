@@ -1,36 +1,43 @@
 import { NextRequest, NextResponse } from "next/server";
-import { mtnMomoProvider } from "@/lib/providers/mtnMomo";
-import { confirmDeposit } from "@/lib/deposits";
 import { prisma } from "@/lib/db";
+import { refreshProviderMovement } from "@/lib/providers/sync";
 
-/**
- * Real MTN MoMo webhook payload shape will vary depending on the
- * exact MoMo API product configured — adjust field names once
- * sandbox credentials are available and the actual callback payload
- * can be inspected. The important invariant is preserved regardless
- * of field names: the signature MUST verify before any ledger write.
- */
-export async function POST(req: NextRequest) {
-  const rawBody = await req.text();
-  const signature = req.headers.get("x-momo-signature");
+async function handle(req: NextRequest) {
+  const url = new URL(req.url);
+  const reference = url.searchParams.get("reference");
 
-  if (!mtnMomoProvider.verifyCallbackSignature(rawBody, signature)) {
-    return NextResponse.json({ success: false, error: { code: "INVALID_SIGNATURE", message: "Signature verification failed" } }, { status: 401 });
+  if (!reference) {
+    return NextResponse.json(
+      { success: false, error: { code: "BAD_CALLBACK", message: "Missing provider reference." } },
+      { status: 400 }
+    );
   }
 
-  const payload = JSON.parse(rawBody) as { referenceId?: string; status?: string };
-  if (!payload.referenceId) {
-    return NextResponse.json({ success: false, error: { code: "BAD_PAYLOAD", message: "Missing referenceId" } }, { status: 400 });
+  const movement = await prisma.providerMovement.findFirst({
+    where: { providerKey: "mtn_momo", providerReference: reference }
+  });
+  if (!movement) {
+    return NextResponse.json(
+      { success: false, error: { code: "NOT_FOUND", message: "Unknown provider reference." } },
+      { status: 404 }
+    );
   }
 
-  const deposit = await prisma.deposit.findFirst({ where: { providerReference: payload.referenceId } });
-  if (!deposit) {
-    return NextResponse.json({ success: false, error: { code: "NOT_FOUND", message: "Unknown reference" } }, { status: 404 });
-  }
+  // MTN callbacks are only a wake-up signal. SawaPay independently queries
+  // MTN's status API before confirming or reversing any ledger movement.
+  const refreshed = await refreshProviderMovement(movement.transactionId, {
+    callbackReceived: true
+  });
 
-  if (payload.status === "SUCCESSFUL") {
-    await confirmDeposit(deposit.transactionId, payload.referenceId);
-  }
-
-  return NextResponse.json({ success: true, data: { received: true } });
+  return NextResponse.json({
+    success: true,
+    data: {
+      received: true,
+      transactionId: movement.transactionId,
+      providerStatus: refreshed.providerStatus
+    }
+  });
 }
+
+export const POST = handle;
+export const PUT = handle;

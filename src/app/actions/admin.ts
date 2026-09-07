@@ -15,11 +15,23 @@ import {
   riskRuleCreateSchema,
   paymentRouteCreateSchema,
   toggleIdSchema,
-  routeHealthSchema
+  routeHealthSchema,
+  bankSettlementAccountSchema,
+  bankReconciliationSchema,
+  settlementBatchCreateSchema,
+  settlementBatchSubmitSchema,
+  settlementItemSettleSchema
 } from "@/lib/validation";
 import { writeAuditLog } from "@/lib/audit";
 import { generatePersonalAccountNumber, generateMerchantCode } from "@/lib/accountNumber";
 import { refreshUserActivation } from "@/lib/onboarding/activation";
+import { registerBankSettlementAccount } from "@/lib/bank/instructions";
+import {
+  reconcileBankDeposit,
+  createSettlementBatch,
+  submitSettlementBatch,
+  settleSettlementItem
+} from "@/lib/bank/settlement";
 
 export interface FormState {
   error?: string;
@@ -485,4 +497,158 @@ export async function updateRouteHealthAction(
   });
   revalidatePath("/admin/routes");
   return { success: "Route health updated." };
+}
+
+
+export async function createBankSettlementAccountAction(
+  _prev: FormState,
+  formData: FormData
+): Promise<FormState> {
+  const admin = await requireAdmin(["SUPER_ADMIN"]);
+  const parsed = bankSettlementAccountSchema.safeParse({
+    bankName: formData.get("bankName"),
+    accountName: formData.get("accountName"),
+    accountNumber: formData.get("accountNumber"),
+    currencyCode: formData.get("currencyCode"),
+    countryCode: formData.get("countryCode"),
+    bankCode: formData.get("bankCode") || undefined,
+    branchCode: formData.get("branchCode") || undefined,
+    swiftCode: formData.get("swiftCode") || undefined
+  });
+  if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid bank account." };
+
+  const account = await registerBankSettlementAccount(parsed.data);
+  await writeAuditLog({
+    actorType: "admin",
+    adminUserId: admin.id,
+    action: "bank_settlement_account.created",
+    targetType: "BankSettlementAccount",
+    targetId: account.id,
+    metadata: {
+      bankName: account.bankName,
+      currencyCode: account.currencyCode,
+      countryCode: account.countryCode,
+      accountNumberMasked: account.accountNumberMasked
+    }
+  });
+  revalidatePath("/admin/settlements");
+  return { success: "Bank settlement account registered." };
+}
+
+export async function reconcileBankDepositAction(
+  _prev: FormState,
+  formData: FormData
+): Promise<FormState> {
+  const admin = await requireAdmin(["SUPER_ADMIN", "SUPPORT_ADMIN"]);
+  const parsed = bankReconciliationSchema.safeParse({
+    fundingReference: formData.get("fundingReference"),
+    externalReference: formData.get("externalReference"),
+    amount: formData.get("amount"),
+    currencyCode: formData.get("currencyCode")
+  });
+  if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid reconciliation." };
+
+  try {
+    const tx = await reconcileBankDeposit(parsed.data);
+    await writeAuditLog({
+      actorType: "admin",
+      adminUserId: admin.id,
+      action: "bank_deposit.reconciled",
+      targetType: "Transaction",
+      targetId: tx.id,
+      metadata: {
+        fundingReference: parsed.data.fundingReference,
+        externalReference: parsed.data.externalReference
+      }
+    });
+    revalidatePath("/admin/settlements");
+    return { success: `Bank deposit reconciled. Transaction ${tx.reference} completed.` };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Bank reconciliation failed." };
+  }
+}
+
+export async function createSettlementBatchAction(
+  _prev: FormState,
+  formData: FormData
+): Promise<FormState> {
+  const admin = await requireAdmin(["SUPER_ADMIN"]);
+  const parsed = settlementBatchCreateSchema.safeParse({
+    currencyCode: formData.get("currencyCode"),
+    bankSettlementAccountId: formData.get("bankSettlementAccountId")
+  });
+  if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid settlement batch." };
+
+  try {
+    const batch = await createSettlementBatch({
+      adminId: admin.id,
+      currencyCode: parsed.data.currencyCode,
+      bankSettlementAccountId: parsed.data.bankSettlementAccountId
+    });
+    await writeAuditLog({
+      actorType: "admin",
+      adminUserId: admin.id,
+      action: "settlement_batch.created",
+      targetType: "SettlementBatch",
+      targetId: batch.id,
+      metadata: { reference: batch.reference, itemCount: batch.itemCount }
+    });
+    revalidatePath("/admin/settlements");
+    return { success: `Settlement batch ${batch.reference} created with ${batch.itemCount} item(s).` };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not create settlement batch." };
+  }
+}
+
+export async function submitSettlementBatchAction(
+  _prev: FormState,
+  formData: FormData
+): Promise<FormState> {
+  const admin = await requireAdmin(["SUPER_ADMIN"]);
+  const parsed = settlementBatchSubmitSchema.safeParse({ batchId: formData.get("batchId") });
+  if (!parsed.success) return { error: "Invalid settlement batch." };
+
+  try {
+    const batch = await submitSettlementBatch(parsed.data.batchId);
+    await writeAuditLog({
+      actorType: "admin",
+      adminUserId: admin.id,
+      action: "settlement_batch.submitted",
+      targetType: "SettlementBatch",
+      targetId: batch.id,
+      metadata: { reference: batch.reference }
+    });
+    revalidatePath("/admin/settlements");
+    return { success: "Settlement batch marked submitted." };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not submit batch." };
+  }
+}
+
+export async function settleSettlementItemAction(
+  _prev: FormState,
+  formData: FormData
+): Promise<FormState> {
+  const admin = await requireAdmin(["SUPER_ADMIN", "SUPPORT_ADMIN"]);
+  const parsed = settlementItemSettleSchema.safeParse({
+    itemId: formData.get("itemId"),
+    externalReference: formData.get("externalReference")
+  });
+  if (!parsed.success) return { error: "Invalid settlement item." };
+
+  try {
+    const item = await settleSettlementItem(parsed.data);
+    await writeAuditLog({
+      actorType: "admin",
+      adminUserId: admin.id,
+      action: "settlement_item.settled",
+      targetType: "SettlementItem",
+      targetId: item.id,
+      metadata: { externalReference: parsed.data.externalReference }
+    });
+    revalidatePath("/admin/settlements");
+    return { success: "Bank payout settled and withdrawal completed." };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not settle payout." };
+  }
 }

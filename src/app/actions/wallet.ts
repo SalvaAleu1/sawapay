@@ -9,10 +9,66 @@ import { initiateDeposit } from "@/lib/deposits";
 import { initiateWithdrawal } from "@/lib/withdrawals";
 import { sendMoneySchema, payMerchantSchema, depositSchema, withdrawalSchema, setPinSchema } from "@/lib/validation";
 import { writeAuditLog } from "@/lib/audit";
+import { previewInternalTransfer } from "@/lib/transfers";
+import { transferPreviewSchema } from "@/lib/validation";
 
 export interface FormState {
   error?: string;
   success?: string;
+}
+
+export interface TransferPreviewState extends FormState {
+  preview?: {
+    recipientAccountNumber: string;
+    recipientName: string;
+    classification: "DOMESTIC" | "CROSS_BORDER";
+    currencyCode: string;
+    amount: string;
+    estimatedFeeAmount: string;
+    estimatedTotalDebit: string;
+    recipientAmount: string;
+    availableBalance: string;
+  };
+}
+
+export async function previewTransferAction(
+  _prev: TransferPreviewState,
+  formData: FormData
+): Promise<TransferPreviewState> {
+  const user = await requireUser();
+  const parsed = transferPreviewSchema.safeParse({
+    recipientAccountNumber: formData.get("recipientAccountNumber"),
+    amount: formData.get("amount"),
+    currencyCode: formData.get("currencyCode")
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.errors[0]?.message ?? "Invalid transfer." };
+  }
+
+  try {
+    const result = await previewInternalTransfer({
+      senderUserId: user.id,
+      recipientAccountNumber: parsed.data.recipientAccountNumber,
+      amount: parsed.data.amount,
+      currencyCode: parsed.data.currencyCode
+    });
+    return {
+      preview: {
+        recipientAccountNumber: result.recipient.accountNumber,
+        recipientName: result.recipient.displayName,
+        classification: result.classification as "DOMESTIC" | "CROSS_BORDER",
+        currencyCode: result.currencyCode,
+        amount: result.amount,
+        estimatedFeeAmount: result.estimatedFeeAmount,
+        estimatedTotalDebit: result.estimatedTotalDebit,
+        recipientAmount: result.recipientAmount,
+        availableBalance: result.availableBalance
+      }
+    };
+  } catch (err) {
+    if (err instanceof LedgerError) return { error: err.message };
+    return { error: err instanceof Error ? err.message : "Could not preview transfer." };
+  }
 }
 
 async function assertPin(userId: string, pin: string) {
@@ -47,8 +103,7 @@ export async function sendMoneyAction(_prev: FormState, formData: FormData): Pro
     amount: formData.get("amount"),
     currencyCode: formData.get("currencyCode"),
     description: formData.get("description") || undefined,
-    pin: formData.get("pin"),
-    isCrossBorder: formData.get("isCrossBorder") === "on"
+    pin: formData.get("pin")
   });
   if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid input" };
 
@@ -59,8 +114,7 @@ export async function sendMoneyAction(_prev: FormState, formData: FormData): Pro
       recipientAccountNumber: parsed.data.recipientAccountNumber,
       currencyCode: parsed.data.currencyCode,
       amount: parsed.data.amount,
-      description: parsed.data.description,
-      isCrossBorder: parsed.data.isCrossBorder
+      description: parsed.data.description
     });
     revalidatePath("/dashboard");
     return { success: `Sent. Reference ${result.reference}.` };
@@ -113,6 +167,13 @@ export async function depositAction(_prev: FormState, formData: FormData): Promi
 
   try {
     const result = await initiateDeposit({ userId: user.id, ...parsed.data });
+    if (result.bankInstructions) {
+      const b = result.bankInstructions;
+      return {
+        success:
+          `Bank funding reference ${b.reference}. Transfer ${b.currencyCode} ${b.amount} to ${b.bankName}, account name ${b.accountName}, account number ${b.accountNumber}. Use the SawaPay reference exactly. Funds remain pending until bank reconciliation.`
+      };
+    }
     return {
       success:
         result.status === "PENDING"
@@ -134,6 +195,9 @@ export async function withdrawAction(_prev: FormState, formData: FormData): Prom
     channel: formData.get("channel"),
     destinationDetail: formData.get("destinationDetail"),
     providerKey: formData.get("providerKey") || undefined,
+    beneficiaryName: formData.get("beneficiaryName") || undefined,
+    bankName: formData.get("bankName") || undefined,
+    bankCode: formData.get("bankCode") || undefined,
     pin: formData.get("pin")
   });
   if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid input" };

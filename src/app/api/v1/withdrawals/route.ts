@@ -2,10 +2,8 @@ import { NextRequest } from "next/server";
 import { authenticateApiRequest, requireScope } from "@/lib/apiAuth";
 import { withIdempotency } from "@/lib/idempotency";
 import { initiateWithdrawal } from "@/lib/withdrawals";
-import { withdrawalSchema } from "@/lib/validation";
+import { apiWithdrawalSchema } from "@/lib/validation";
 import { apiSuccess, handleApiError } from "@/lib/apiResponse";
-
-const apiWithdrawalSchema = withdrawalSchema.omit({ pin: true });
 
 export async function POST(req: NextRequest) {
   try {
@@ -26,6 +24,9 @@ export async function POST(req: NextRequest) {
           channel: parsed.channel,
           destinationDetail: parsed.destinationDetail,
           providerKey: parsed.providerKey,
+          beneficiaryName: parsed.beneficiaryName,
+          bankName: parsed.bankName,
+          bankCode: parsed.bankCode,
           idempotencyKey: idempotencyKey ?? undefined
         });
         return { status: 201, body: withdrawal };

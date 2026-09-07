@@ -32,8 +32,7 @@ export async function POST(req: NextRequest) {
           recipientAccountNumber: parsed.recipientAccountNumber,
           currencyCode: parsed.currencyCode,
           amount: parsed.amount,
-          description: parsed.description,
-          isCrossBorder: parsed.isCrossBorder
+          description: parsed.description
         });
         return { status: 201, body: transfer };
       }

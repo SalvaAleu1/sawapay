@@ -97,7 +97,6 @@ export interface TransferParams {
   amount: Decimal | string | number;
   description?: string;
   idempotencyKey?: string;
-  isCrossBorder?: boolean; // compatibility hint only; verified country data wins
 }
 
 export interface TransferResult {
@@ -123,7 +122,10 @@ export async function transferFunds(params: TransferParams): Promise<TransferRes
   }
 
   const preflight = await prisma.$transaction(async (tx) => {
-    const sender = await tx.user.findUnique({ where: { id: params.senderUserId } });
+    const sender = await tx.user.findUnique({
+      where: { id: params.senderUserId },
+      include: { personalAccount: true, businessAccount: true }
+    });
     if (!sender || sender.status !== "ACTIVE") {
       throw new LedgerError("ACCOUNT_NOT_ACTIVE", "Sender account is not active.");
     }
@@ -145,11 +147,22 @@ export async function transferFunds(params: TransferParams): Promise<TransferRes
         "Verified country information is required before sending money."
       );
     }
+    const senderIdentifier =
+      sender.personalAccount?.accountNumber ?? sender.businessAccount?.merchantCode;
+    if (!senderIdentifier) {
+      throw new LedgerError(
+        "PAYMENT_IDENTITY_REQUIRED",
+        "Sender does not yet have a verified SawaPay payment identifier."
+      );
+    }
+
     const crossBorder = sender.countryCode !== recipient.countryCode;
 
     return {
       senderCountryCode: sender.countryCode,
+      senderIdentifier,
       recipient,
+      classification: crossBorder ? "CROSS_BORDER" as const : "DOMESTIC" as const,
       operation: (crossBorder
         ? "CROSS_BORDER_TRANSFER"
         : "STANDARD_TRANSFER") as PricingOperation
@@ -179,7 +192,10 @@ export async function transferFunds(params: TransferParams): Promise<TransferRes
         }
       }
 
-      const sender = await tx.user.findUnique({ where: { id: params.senderUserId } });
+      const sender = await tx.user.findUnique({
+        where: { id: params.senderUserId },
+        include: { personalAccount: true, businessAccount: true }
+      });
       if (!sender || sender.status !== "ACTIVE") {
         throw new LedgerError("ACCOUNT_NOT_ACTIVE", "Sender account is not active.");
       }
@@ -223,6 +239,17 @@ export async function transferFunds(params: TransferParams): Promise<TransferRes
           description: params.description,
           senderUserId: sender.id,
           recipientUserId: recipient.userId
+        }
+      });
+
+      await tx.internalTransfer.create({
+        data: {
+          transactionId: transaction.id,
+          senderIdentifierSnapshot: preflight.senderIdentifier,
+          recipientIdentifierSnapshot: recipient.identifier,
+          classification: preflight.classification,
+          senderCountryCode: preflight.senderCountryCode,
+          recipientCountryCode: recipient.countryCode!
         }
       });
 
@@ -275,7 +302,8 @@ export async function transferFunds(params: TransferParams): Promise<TransferRes
           reference,
           pricingRuleId: quote.pricingRuleId,
           riskDecisionId: risk.decisionId,
-          operation: preflight.operation
+          operation: preflight.operation,
+          classification: preflight.classification
         },
         lines: [
           {

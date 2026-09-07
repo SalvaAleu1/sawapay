@@ -66,8 +66,12 @@ export const sendMoneySchema = z.object({
   amount: z.coerce.number().positive(),
   currencyCode,
   description: z.string().max(280).optional(),
-  pin: z.string().regex(/^\d{4}$/),
-  isCrossBorder: z.boolean().optional()
+  pin: z.string().regex(/^\d{4}$/)
+});
+
+export const transferPreviewSchema = sendMoneySchema.omit({
+  pin: true,
+  description: true
 });
 
 export const payMerchantSchema = z.object({
@@ -90,14 +94,39 @@ export const depositSchema = z.object({
   payerMsisdnOrAccount: z.string().optional()
 });
 
-export const withdrawalSchema = z.object({
+const withdrawalBaseSchema = z.object({
   amount: z.coerce.number().positive(),
   currencyCode,
   channel: z.enum(["mobile_money_vendor", "bank", "agent"]),
   destinationDetail: z.string().min(3).max(120),
   providerKey: z.string().optional(),
+  beneficiaryName: z.string().trim().min(2).max(160).optional(),
+  bankName: z.string().trim().min(2).max(160).optional(),
+  bankCode: z.string().trim().max(40).optional(),
   pin: z.string().regex(/^\d{4}$/)
 });
+
+function validateBankWithdrawal(
+  data: z.infer<typeof withdrawalBaseSchema>,
+  ctx: z.RefinementCtx
+) {
+  if (data.channel === "bank") {
+    if (!data.beneficiaryName) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["beneficiaryName"], message: "Beneficiary name is required for bank withdrawal." });
+    }
+    if (!data.bankName) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["bankName"], message: "Bank name is required for bank withdrawal." });
+    }
+  }
+}
+
+export const withdrawalSchema = withdrawalBaseSchema.superRefine(validateBankWithdrawal);
+
+export const apiWithdrawalSchema = withdrawalBaseSchema
+  .omit({ pin: true })
+  .superRefine((data, ctx) =>
+    validateBankWithdrawal({ ...data, pin: "0000" }, ctx)
+  );
 
 export const kycPersonalSchema = z.object({
   dateOfBirth: z.string().refine((value) => !Number.isNaN(Date.parse(value)), "Enter a valid date of birth"),
@@ -227,4 +256,37 @@ export const toggleIdSchema = z.object({ id: z.string().min(1) });
 export const routeHealthSchema = z.object({
   id: z.string().min(1),
   health: z.enum(["UNKNOWN","HEALTHY","DEGRADED","DOWN"])
+});
+
+
+export const bankSettlementAccountSchema = z.object({
+  bankName: z.string().trim().min(2).max(160),
+  accountName: z.string().trim().min(2).max(160),
+  accountNumber: z.string().trim().min(4).max(80),
+  currencyCode,
+  countryCode: z.string().trim().regex(/^[A-Z]{2}$/),
+  bankCode: z.string().trim().max(40).optional(),
+  branchCode: z.string().trim().max(40).optional(),
+  swiftCode: z.string().trim().max(20).optional()
+});
+
+export const bankReconciliationSchema = z.object({
+  fundingReference: z.string().trim().min(4).max(80),
+  externalReference: z.string().trim().min(2).max(120),
+  amount: z.coerce.number().positive(),
+  currencyCode
+});
+
+export const settlementBatchCreateSchema = z.object({
+  currencyCode,
+  bankSettlementAccountId: z.string().min(1)
+});
+
+export const settlementBatchSubmitSchema = z.object({
+  batchId: z.string().min(1)
+});
+
+export const settlementItemSettleSchema = z.object({
+  itemId: z.string().min(1),
+  externalReference: z.string().trim().min(2).max(120)
 });
