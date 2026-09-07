@@ -77,6 +77,7 @@ async function main() {
       accountType: "PERSONAL",
       status: "ACTIVE",
       emailVerifiedAt: new Date(),
+      countryCode: "SS",
       personalAccount: {
         create: { accountNumber: secondAccountNumber }
       },
