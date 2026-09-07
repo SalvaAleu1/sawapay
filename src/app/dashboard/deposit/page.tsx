@@ -22,8 +22,7 @@ export default function DepositPage() {
     <div className="max-w-md">
       <h1 className="text-xl font-bold text-ink-900 mb-1">Add Money</h1>
       <p className="text-sm text-ink-800/60 mb-6">
-        Fund your wallet via mobile money or bank. Your balance only updates once the provider
-        confirms the payment — never immediately from this form.
+        Fund your wallet via mobile money or bank. Mobile-money funding completes only after provider confirmation; bank funding completes only after SawaPay reconciles the bank credit.
       </p>
 
       <form action={formAction} className="card p-6 space-y-4">
@@ -56,7 +55,7 @@ export default function DepositPage() {
             <option value="mtn_momo">MTN Mobile Money</option>
           </select>
           <p className="mt-1 text-xs text-ink-800/50">
-            Providers only process real payments once SawaPay has been configured with live credentials for them.
+            Select MTN only for mobile-money funding. Bank funding uses SawaPay bank instructions and reconciliation instead of this provider selector.
           </p>
         </div>
         <div>
