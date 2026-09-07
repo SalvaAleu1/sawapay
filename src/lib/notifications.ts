@@ -7,7 +7,7 @@ const TIMEOUT_MS = 10_000;
 function maskEmail(email: string) {
   const [name, domain] = email.split("@");
   if (!domain) return "***";
-  return \`\${name.slice(0, 2)}***@\${domain}\`;
+  return `${name.slice(0, 2)}***@${domain}`;
 }
 function emailConfigured() { return Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM); }
 
@@ -37,10 +37,10 @@ export async function deliverNotificationDelivery(deliveryId: string) {
   const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
   let succeeded=false, providerReference:string|null=null, errorMessage:string|null=null;
   try {
-    const response = await fetch("https://api.resend.com/emails", { method:"POST", headers:{ authorization:\`Bearer \${process.env.RESEND_API_KEY}\`, "content-type":"application/json", "user-agent":"SawaPay-Notifications/1.0" }, body:JSON.stringify({ from:process.env.EMAIL_FROM, to:[delivery.notification.user.email], subject:delivery.notification.title, text:delivery.notification.body }), signal:controller.signal, redirect:"error" });
+    const response = await fetch("https://api.resend.com/emails", { method:"POST", headers:{ authorization:`Bearer ${process.env.RESEND_API_KEY}`, "content-type":"application/json", "user-agent":"SawaPay-Notifications/1.0" }, body:JSON.stringify({ from:process.env.EMAIL_FROM, to:[delivery.notification.user.email], subject:delivery.notification.title, text:delivery.notification.body }), signal:controller.signal, redirect:"error" });
     const body=await response.text();
     if(response.ok){ succeeded=true; try { providerReference=(JSON.parse(body) as {id?:string}).id ?? null; } catch {} }
-    else errorMessage=\`Resend HTTP \${response.status}: \${body.slice(0,400)}\`;
+    else errorMessage=`Resend HTTP ${response.status}: ${body.slice(0,400)}`;
   } catch(error) { errorMessage=error instanceof Error ? error.message.slice(0,400) : "Notification delivery failed."; }
   finally { clearTimeout(timeout); }
   const terminal=succeeded || attempt>=MAX_ATTEMPTS;

@@ -11,7 +11,7 @@ import { createNotification } from "@/lib/notifications";
 export interface FormState { error?:string; success?:string; }
 function requiredFile(formData:FormData,key:string,label:string):File{
   const value=formData.get(key);
-  if(!(value instanceof File) || value.size===0) throw new Error(\`\${label} is required.\`);
+  if(!(value instanceof File) || value.size===0) throw new Error(`${label} is required.`);
   validateComplianceFile(value); return value;
 }
 

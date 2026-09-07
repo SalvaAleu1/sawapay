@@ -30,7 +30,7 @@ async function resolveRate(tx: Tx, fromCurrencyCode: string, toCurrencyCode: str
     if (inverse.sellRate.lte(0)) throw new LedgerError("FX_RATE_INVALID", "The active exchange rate is invalid.");
     return { rateSourceId: inverse.id, rateDirection: "INVERSE_SELL", effectiveRate: new Decimal(1).div(inverse.sellRate), capturedAt: inverse.createdAt };
   }
-  throw new LedgerError("FX_RATE_UNAVAILABLE", \`No active SawaPay exchange rate exists for \${fromCurrencyCode}/\${toCurrencyCode}.\`);
+  throw new LedgerError("FX_RATE_UNAVAILABLE", `No active SawaPay exchange rate exists for ${fromCurrencyCode}/${toCurrencyCode}.`);
 }
 
 export async function previewExchange(input: { userId: string; fromCurrencyCode: string; toCurrencyCode: string; amount: Decimal | string | number }) {
@@ -58,7 +58,7 @@ export async function executeExchange(input: { userId: string; fromCurrencyCode:
     const usdEquivalentAmount = await checkDailyPersonalLimit(tx, user.id, sourceAmount, input.fromCurrencyCode);
     const wallet = await ensureWallet(tx, user.id);
     const reference = generateTransactionReference();
-    const transaction = await tx.transaction.create({ data: { reference, type: "EXCHANGE", status: "PROCESSING", currencyCode: input.fromCurrencyCode, amount: sourceAmount, feeAmount: 0, exchangeRateUsed: rate.effectiveRate, usdEquivalentAmount, description: \`Exchange \${input.fromCurrencyCode} to \${input.toCurrencyCode}\`, senderUserId: user.id } });
+    const transaction = await tx.transaction.create({ data: { reference, type: "EXCHANGE", status: "PROCESSING", currencyCode: input.fromCurrencyCode, amount: sourceAmount, feeAmount: 0, exchangeRateUsed: rate.effectiveRate, usdEquivalentAmount, description: `Exchange ${input.fromCurrencyCode} to ${input.toCurrencyCode}`, senderUserId: user.id } });
     await tx.exchangeExecution.create({ data: { transactionId: transaction.id, sourceCurrencyCode: input.fromCurrencyCode, destinationCurrencyCode: input.toCurrencyCode, sourceAmount, destinationAmount, rateUsed: rate.effectiveRate, rateSourceId: rate.rateSourceId, rateDirection: rate.rateDirection, rateCapturedAt: rate.capturedAt } });
     await debitAvailable(tx, { walletId: wallet.id, currencyCode: input.fromCurrencyCode, amount: sourceAmount, transactionId: transaction.id });
     await creditAvailable(tx, { walletId: wallet.id, currencyCode: input.toCurrencyCode, amount: destinationAmount, transactionId: transaction.id });
@@ -81,6 +81,6 @@ export async function executeExchange(input: { userId: string; fromCurrencyCode:
     await writeAuditLog({ actorType: "user", actorId: user.id, action: "exchange.completed", targetType: "Transaction", targetId: completed.id, metadata: { reference, fromCurrencyCode: input.fromCurrencyCode, toCurrencyCode: input.toCurrencyCode, sourceAmount: sourceAmount.toString(), destinationAmount: destinationAmount.toString(), rateUsed: rate.effectiveRate.toString() } }, tx);
     return { transactionId: completed.id, reference, fromCurrencyCode: input.fromCurrencyCode, toCurrencyCode: input.toCurrencyCode, sourceAmount: sourceAmount.toString(), destinationAmount: destinationAmount.toString(), rateUsed: rate.effectiveRate.toString() };
   }, { isolationLevel: "Serializable" });
-  await createNotification({ userId: input.userId, category: "transaction", title: "Currency exchange completed", body: \`You converted \${result.sourceAmount} \${result.fromCurrencyCode} to \${result.destinationAmount} \${result.toCurrencyCode}. Reference \${result.reference}.\`, email: true }).catch((error) => console.error("notification enqueue failed", error));
+  await createNotification({ userId: input.userId, category: "transaction", title: "Currency exchange completed", body: `You converted ${result.sourceAmount} ${result.fromCurrencyCode} to ${result.destinationAmount} ${result.toCurrencyCode}. Reference ${result.reference}.`, email: true }).catch((error) => console.error("notification enqueue failed", error));
   return result;
 }

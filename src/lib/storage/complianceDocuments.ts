@@ -24,16 +24,16 @@ export function validateComplianceFile(file:File){
 }
 export async function uploadComplianceDocument(input:{scope:"kyc"|"kyb";ownerId:string;submissionId:string;documentType:string;file:File}){
   validateComplianceFile(input.file);
-  const storageKey=\`\${input.scope}/\${input.ownerId}/\${input.submissionId}/\${input.documentType}-\${crypto.randomUUID()}-\${safeName(input.file.name)}\`;
+  const storageKey=`${input.scope}/${input.ownerId}/${input.submissionId}/${input.documentType}-${crypto.randomUUID()}-${safeName(input.file.name)}`;
   const bytes=Buffer.from(await input.file.arrayBuffer());
   const {error}=await client().storage.from(process.env.SUPABASE_KYC_BUCKET!).upload(storageKey,bytes,{contentType:input.file.type,upsert:false,cacheControl:"private, max-age=0"});
-  if(error) throw new Error(\`Secure document upload failed: \${error.message}\`);
+  if(error) throw new Error(`Secure document upload failed: ${error.message}`);
   return storageKey;
 }
 export async function deleteComplianceDocuments(storageKeys:string[]){
   if(!storageKeys.length || !getComplianceStorageStatus().configured) return;
   const {error}=await client().storage.from(process.env.SUPABASE_KYC_BUCKET!).remove(storageKeys);
-  if(error) throw new Error(\`Secure document cleanup failed: \${error.message}\`);
+  if(error) throw new Error(`Secure document cleanup failed: ${error.message}`);
 }
 export async function createComplianceDocumentSignedUrl(storageKey:string,expiresInSeconds=300){
   const {data,error}=await client().storage.from(process.env.SUPABASE_KYC_BUCKET!).createSignedUrl(storageKey,Math.min(Math.max(expiresInSeconds,60),600));
