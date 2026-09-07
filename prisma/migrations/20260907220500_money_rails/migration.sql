@@ -11,8 +11,8 @@ CREATE TYPE "ReconciliationSource" AS ENUM ('BANK','MOBILE_MONEY');
 CREATE TABLE "InternalTransfer" (
   "id" TEXT NOT NULL,
   "transactionId" TEXT NOT NULL,
-  "senderAccountNumberSnapshot" TEXT NOT NULL,
-  "recipientAccountNumberSnapshot" TEXT NOT NULL,
+  "senderIdentifierSnapshot" TEXT NOT NULL,
+  "recipientIdentifierSnapshot" TEXT NOT NULL,
   "classification" "TransferClassification" NOT NULL,
   "senderCountryCode" TEXT NOT NULL,
   "recipientCountryCode" TEXT NOT NULL,
@@ -21,7 +21,7 @@ CREATE TABLE "InternalTransfer" (
 );
 CREATE UNIQUE INDEX "InternalTransfer_transactionId_key" ON "InternalTransfer"("transactionId");
 CREATE INDEX "InternalTransfer_classification_createdAt_idx" ON "InternalTransfer"("classification","createdAt");
-CREATE INDEX "InternalTransfer_recipientAccountNumberSnapshot_createdAt_idx" ON "InternalTransfer"("recipientAccountNumberSnapshot","createdAt");
+CREATE INDEX "InternalTransfer_recipientIdentifierSnapshot_createdAt_idx" ON "InternalTransfer"("recipientIdentifierSnapshot","createdAt");
 
 CREATE TABLE "ProviderMovement" (
   "id" TEXT NOT NULL,
@@ -164,13 +164,13 @@ ALTER TABLE "ReconciliationRecord" ADD CONSTRAINT "ReconciliationRecord_transact
 -- Backfill immutable transfer snapshots for historical internal transfers where
 -- both verified personal identities and country codes are available.
 INSERT INTO "InternalTransfer" (
-  "id","transactionId","senderAccountNumberSnapshot","recipientAccountNumberSnapshot",
+  "id","transactionId","senderIdentifierSnapshot","recipientIdentifierSnapshot",
   "classification","senderCountryCode","recipientCountryCode","createdAt"
 )
 SELECT
   'phase13_transfer_' || md5(t."id"),
   t."id",
-  spa."accountNumber",
+  COALESCE(spa."accountNumber", sba."merchantCode"),
   rpa."accountNumber",
   CASE WHEN su."countryCode" = ru."countryCode"
     THEN 'DOMESTIC'::"TransferClassification"
@@ -182,9 +182,11 @@ SELECT
 FROM "Transaction" t
 JOIN "User" su ON su."id" = t."senderUserId"
 JOIN "User" ru ON ru."id" = t."recipientUserId"
-JOIN "PersonalAccount" spa ON spa."userId" = su."id"
+LEFT JOIN "PersonalAccount" spa ON spa."userId" = su."id"
+LEFT JOIN "BusinessAccount" sba ON sba."userId" = su."id"
 JOIN "PersonalAccount" rpa ON rpa."userId" = ru."id"
 WHERE t."type" = 'TRANSFER'
+  AND COALESCE(spa."accountNumber", sba."merchantCode") IS NOT NULL
   AND su."countryCode" IS NOT NULL
   AND ru."countryCode" IS NOT NULL
 ON CONFLICT ("transactionId") DO NOTHING;
