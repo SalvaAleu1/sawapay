@@ -139,13 +139,13 @@ export async function transferFunds(params: TransferParams): Promise<TransferRes
       throw new LedgerError("INVALID_RECIPIENT", "Cannot send money to yourself.");
     }
 
-    const derivedCrossBorder =
-      Boolean(sender.countryCode && recipient.countryCode) &&
-      sender.countryCode !== recipient.countryCode;
-    const crossBorder =
-      sender.countryCode && recipient.countryCode
-        ? derivedCrossBorder
-        : Boolean(params.isCrossBorder);
+    if (!sender.countryCode || !recipient.countryCode) {
+      throw new LedgerError(
+        "COUNTRY_DATA_REQUIRED",
+        "Verified country information is required before sending money."
+      );
+    }
+    const crossBorder = sender.countryCode !== recipient.countryCode;
 
     return {
       senderCountryCode: sender.countryCode,
