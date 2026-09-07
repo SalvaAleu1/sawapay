@@ -28,6 +28,10 @@ import {
   selectPaymentRoute
 } from "@/lib/routing/router";
 import { writeAuditLog } from "@/lib/audit";
+import {
+  createBankPayoutInstruction,
+  maskBankAccount
+} from "@/lib/bank/instructions";
 
 export interface InitiateWithdrawalParams {
   userId: string;
@@ -36,6 +40,9 @@ export interface InitiateWithdrawalParams {
   channel: "mobile_money_vendor" | "bank" | "agent";
   destinationDetail: string;
   providerKey?: string;
+  beneficiaryName?: string;
+  bankName?: string;
+  bankCode?: string;
   idempotencyKey?: string;
 }
 
@@ -81,8 +88,7 @@ export async function initiateWithdrawal(params: InitiateWithdrawalParams) {
   });
   assertRiskAllowed(risk.action);
 
-  const requiresExternalRoute =
-    Boolean(params.providerKey) || params.channel === "mobile_money_vendor";
+  const requiresExternalRoute = params.channel === "mobile_money_vendor";
 
   const routeSelection = requiresExternalRoute
     ? await selectPaymentRoute({
@@ -234,12 +240,31 @@ export async function initiateWithdrawal(params: InitiateWithdrawalParams) {
         });
       }
 
+      if (params.channel === "bank") {
+        if (!params.beneficiaryName || !params.bankName) {
+          throw new LedgerError(
+            "BANK_PAYOUT_DETAILS_REQUIRED",
+            "Beneficiary and bank details are required for bank withdrawals."
+          );
+        }
+        await createBankPayoutInstruction(tx, {
+          transactionId: transaction.id,
+          beneficiaryName: params.beneficiaryName,
+          accountNumber: params.destinationDetail,
+          bankName: params.bankName,
+          bankCode: params.bankCode
+        });
+      }
+
       await tx.withdrawal.create({
         data: {
           transactionId: transaction.id,
           userId: currentUser.id,
           channel: params.channel,
-          destinationDetail: params.destinationDetail,
+          destinationDetail:
+            params.channel === "bank"
+              ? maskBankAccount(params.destinationDetail)
+              : params.destinationDetail,
           providerKind: routeSelection?.ranked.route.providerConfig.kind,
           status: "PENDING"
         }
