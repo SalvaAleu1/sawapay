@@ -21,7 +21,7 @@ export default function PayMerchantPage() {
   return (
     <div className="max-w-md">
       <h1 className="text-xl font-bold text-ink-900 mb-1">Pay a Merchant</h1>
-      <p className="text-sm text-ink-800/60 mb-6">Enter a merchant code (starts with SPM). Merchant fee is 2%, paid by the merchant.</p>
+      <p className="text-sm text-ink-800/60 mb-6">Enter a verified merchant code (starts with SPM). Merchant pricing is calculated automatically from SawaPay's active cost and risk rules and deducted from settlement where applicable.</p>
 
       <form action={formAction} className="card p-6 space-y-4">
         <div>
