@@ -66,8 +66,12 @@ export const sendMoneySchema = z.object({
   amount: z.coerce.number().positive(),
   currencyCode,
   description: z.string().max(280).optional(),
-  pin: z.string().regex(/^\d{4}$/),
-  isCrossBorder: z.boolean().optional()
+  pin: z.string().regex(/^\d{4}$/)
+});
+
+export const transferPreviewSchema = sendMoneySchema.omit({
+  pin: true,
+  description: true
 });
 
 export const payMerchantSchema = z.object({
