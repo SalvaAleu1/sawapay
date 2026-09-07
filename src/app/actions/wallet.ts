@@ -9,10 +9,66 @@ import { initiateDeposit } from "@/lib/deposits";
 import { initiateWithdrawal } from "@/lib/withdrawals";
 import { sendMoneySchema, payMerchantSchema, depositSchema, withdrawalSchema, setPinSchema } from "@/lib/validation";
 import { writeAuditLog } from "@/lib/audit";
+import { previewInternalTransfer } from "@/lib/transfers";
+import { transferPreviewSchema } from "@/lib/validation";
 
 export interface FormState {
   error?: string;
   success?: string;
+}
+
+export interface TransferPreviewState extends FormState {
+  preview?: {
+    recipientAccountNumber: string;
+    recipientName: string;
+    classification: "DOMESTIC" | "CROSS_BORDER";
+    currencyCode: string;
+    amount: string;
+    estimatedFeeAmount: string;
+    estimatedTotalDebit: string;
+    recipientAmount: string;
+    availableBalance: string;
+  };
+}
+
+export async function previewTransferAction(
+  _prev: TransferPreviewState,
+  formData: FormData
+): Promise<TransferPreviewState> {
+  const user = await requireUser();
+  const parsed = transferPreviewSchema.safeParse({
+    recipientAccountNumber: formData.get("recipientAccountNumber"),
+    amount: formData.get("amount"),
+    currencyCode: formData.get("currencyCode")
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.errors[0]?.message ?? "Invalid transfer." };
+  }
+
+  try {
+    const result = await previewInternalTransfer({
+      senderUserId: user.id,
+      recipientAccountNumber: parsed.data.recipientAccountNumber,
+      amount: parsed.data.amount,
+      currencyCode: parsed.data.currencyCode
+    });
+    return {
+      preview: {
+        recipientAccountNumber: result.recipient.accountNumber,
+        recipientName: result.recipient.displayName,
+        classification: result.classification,
+        currencyCode: result.currencyCode,
+        amount: result.amount,
+        estimatedFeeAmount: result.estimatedFeeAmount,
+        estimatedTotalDebit: result.estimatedTotalDebit,
+        recipientAmount: result.recipientAmount,
+        availableBalance: result.availableBalance
+      }
+    };
+  } catch (err) {
+    if (err instanceof LedgerError) return { error: err.message };
+    return { error: err instanceof Error ? err.message : "Could not preview transfer." };
+  }
 }
 
 async function assertPin(userId: string, pin: string) {
