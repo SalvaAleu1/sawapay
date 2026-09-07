@@ -242,7 +242,7 @@ async function verifyMtnHttpAdapter() {
 
   const calls: Array<{ url: string; init?: RequestInit }> = [];
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     calls.push({ url, init });
 
@@ -294,7 +294,7 @@ async function verifyMtnHttpAdapter() {
     const collectionPost = calls.find(c => c.url.endsWith("/collection/v1_0/requesttopay"));
     assert.ok(collectionPost);
     const collectionHeaders = collectionPost!.init!.headers as Record<string, string>;
-    assert.equal(collectionHeaders["Ocp-Apim-Subscription-Key"], undefined);
+    assert.equal(collectionHeaders["Ocp-Apim-Subscription-Key"], "collection-key");
     assert.ok(String(collectionHeaders["X-Callback-Url"]).includes(encodeURIComponent(collection.providerReference)));
 
     const collectionStatus = await mtnMomoProvider.getCollectionStatus(collection.providerReference);
