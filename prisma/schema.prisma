@@ -171,6 +171,48 @@ enum SupportTicketStatus {
   CLOSED
 }
 
+enum PricingOperation {
+  STANDARD_TRANSFER
+  CROSS_BORDER_TRANSFER
+  MERCHANT_PAYMENT
+  DEPOSIT
+  WITHDRAWAL
+  CARD_PAYMENT
+  PAYOUT
+}
+
+enum PricingChargeMode {
+  SENDER_ADDED
+  RECIPIENT_DEDUCTED
+  PLATFORM_ABSORBED
+}
+
+enum RiskAction {
+  ALLOW
+  REVIEW
+  BLOCK
+}
+
+enum RiskMetric {
+  SINGLE_AMOUNT_USD
+  WINDOW_VOLUME_USD
+  WINDOW_COUNT
+  FAILED_PIN_ATTEMPTS
+  OPEN_HIGH_RISK_CASES
+}
+
+enum PaymentFlow {
+  COLLECTION
+  PAYOUT
+}
+
+enum RouteHealth {
+  UNKNOWN
+  HEALTHY
+  DEGRADED
+  DOWN
+}
+
 // ---------------------------------------------------------------
 // Identity & accounts
 // ---------------------------------------------------------------
@@ -210,6 +252,7 @@ model User {
   wallets         Wallet[]
   authTokens      AuthToken[]
   complianceCases ComplianceCase[]
+  riskDecisions   RiskDecision[]
 
   @@index([status])
   @@index([countryCode])
@@ -553,6 +596,9 @@ model Transaction {
   merchantPayment MerchantPayment?
   deposit         Deposit?
   withdrawal      Withdrawal?
+  pricingQuote    PricingQuote?
+  riskDecisions   RiskDecision[]
+  routingDecisions RoutingDecision[]
 
   @@index([senderUserId, createdAt])
   @@index([recipientUserId, createdAt])
@@ -624,6 +670,143 @@ model PaymentProviderConfig {
   displayName String
   status      ProviderStatus @default(NOT_CONFIGURED)
   updatedAt   DateTime       @updatedAt
+
+  routes PaymentRoute[]
+}
+
+model PricingRule {
+  id                    String            @id @default(cuid())
+  name                  String
+  operation             PricingOperation
+  providerKey           String?
+  currencyCode          String?
+  countryCode           String?
+  networkCostBps        Int               @default(0)
+  operationalCostBps    Int               @default(0)
+  operationalCostFlat   Decimal           @default(0) @db.Decimal(24, 8)
+  riskBufferMaxBps      Int               @default(0)
+  marginBps             Int               @default(0)
+  minimumFee            Decimal?          @db.Decimal(24, 8)
+  maximumFee            Decimal?          @db.Decimal(24, 8)
+  minimumEffectiveBps   Int               @default(0)
+  maximumEffectiveBps   Int
+  chargeMode            PricingChargeMode
+  priority              Int               @default(0)
+  isActive              Boolean           @default(true)
+  startsAt              DateTime           @default(now())
+  endsAt                DateTime?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  quotes PricingQuote[]
+
+  @@index([operation, isActive, priority])
+  @@index([providerKey, currencyCode, countryCode])
+}
+
+model PricingQuote {
+  id                    String            @id @default(cuid())
+  transactionId         String?           @unique
+  transaction           Transaction?      @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+  pricingRuleId         String
+  pricingRule           PricingRule       @relation(fields: [pricingRuleId], references: [id], onDelete: Restrict)
+  operation             PricingOperation
+  currencyCode          String
+  providerKey           String?
+  amount                Decimal           @db.Decimal(24, 8)
+  providerCost          Decimal           @db.Decimal(24, 8)
+  networkCost           Decimal           @db.Decimal(24, 8)
+  operationalCost       Decimal           @db.Decimal(24, 8)
+  riskCost              Decimal           @db.Decimal(24, 8)
+  marginAmount          Decimal           @db.Decimal(24, 8)
+  feeAmount             Decimal           @db.Decimal(24, 8)
+  effectiveFeeBps       Int
+  riskScore             Int               @default(0)
+  chargeMode            PricingChargeMode
+  breakdown             Json
+  createdAt             DateTime           @default(now())
+
+  @@index([operation, currencyCode, createdAt])
+  @@index([providerKey, createdAt])
+}
+
+model RiskRule {
+  id              String           @id @default(cuid())
+  key             String           @unique
+  name            String
+  metric          RiskMetric
+  operation       PricingOperation?
+  threshold       Decimal          @db.Decimal(24, 8)
+  windowSeconds   Int?
+  action          RiskAction
+  scoreImpact     Int              @default(0)
+  priority        Int              @default(0)
+  isActive        Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([metric, isActive, priority])
+  @@index([operation, isActive])
+}
+
+model RiskDecision {
+  id            String           @id @default(cuid())
+  userId        String
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactionId String?
+  transaction   Transaction?     @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+  operation     PricingOperation
+  action        RiskAction
+  score         Int
+  amountUsd     Decimal          @db.Decimal(24, 8)
+  reasons       Json
+  createdAt     DateTime         @default(now())
+
+  @@index([userId, createdAt])
+  @@index([transactionId])
+  @@index([action, createdAt])
+}
+
+model PaymentRoute {
+  id                 String                @id @default(cuid())
+  providerConfigId   String
+  providerConfig     PaymentProviderConfig @relation(fields: [providerConfigId], references: [id], onDelete: Cascade)
+  flow               PaymentFlow
+  currencyCode       String
+  countryCode        String?
+  minAmount          Decimal?              @db.Decimal(24, 8)
+  maxAmount          Decimal?              @db.Decimal(24, 8)
+  providerCostBps    Int                   @default(0)
+  providerCostFlat   Decimal               @default(0) @db.Decimal(24, 8)
+  priority           Int                   @default(0)
+  successRateBps     Int                   @default(10000)
+  averageLatencyMs   Int?
+  health             RouteHealth           @default(UNKNOWN)
+  isActive           Boolean               @default(true)
+  lastHealthAt       DateTime?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  routingDecisions RoutingDecision[]
+
+  @@index([flow, currencyCode, countryCode, isActive])
+  @@index([providerConfigId, health])
+}
+
+model RoutingDecision {
+  id             String        @id @default(cuid())
+  transactionId  String?
+  transaction    Transaction?  @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+  paymentRouteId String
+  paymentRoute   PaymentRoute  @relation(fields: [paymentRouteId], references: [id], onDelete: Restrict)
+  providerKey    String
+  flow           PaymentFlow
+  score          Int
+  reason         String
+  createdAt      DateTime      @default(now())
+
+  @@index([transactionId])
+  @@index([providerKey, createdAt])
 }
 
 // ---------------------------------------------------------------
