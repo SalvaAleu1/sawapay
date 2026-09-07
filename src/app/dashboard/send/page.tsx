@@ -21,7 +21,7 @@ export default function SendMoneyPage() {
   return (
     <div className="max-w-md">
       <h1 className="text-xl font-bold text-ink-900 mb-1">Send Money</h1>
-      <p className="text-sm text-ink-800/60 mb-6">Send to any SawaPay account number. Fees are calculated automatically.</p>
+      <p className="text-sm text-ink-800/60 mb-6">Send to any verified SawaPay account. SawaPay automatically determines domestic or cross-border pricing from verified account countries and shows the resulting fee in the transaction record.</p>
 
       <form action={formAction} className="card p-6 space-y-4">
         <div>
@@ -46,9 +46,6 @@ export default function SendMoneyPage() {
           <label className="text-sm font-medium text-ink-800">Note (optional)</label>
           <input name="description" maxLength={280} className="mt-1 w-full rounded-lg border border-sand-100 px-3 py-2 text-sm" />
         </div>
-        <label className="flex items-center gap-2 text-sm text-ink-800/70">
-          <input type="checkbox" name="isCrossBorder" /> This is a cross-border transfer (4.5% fee)
-        </label>
         <div>
           <label className="text-sm font-medium text-ink-800">Transaction PIN</label>
           <input name="pin" type="password" inputMode="numeric" maxLength={4} required className="mt-1 w-full rounded-lg border border-sand-100 px-3 py-2 text-sm tracking-widest" />
