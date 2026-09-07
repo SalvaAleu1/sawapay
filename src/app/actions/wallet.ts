@@ -47,8 +47,7 @@ export async function sendMoneyAction(_prev: FormState, formData: FormData): Pro
     amount: formData.get("amount"),
     currencyCode: formData.get("currencyCode"),
     description: formData.get("description") || undefined,
-    pin: formData.get("pin"),
-    isCrossBorder: formData.get("isCrossBorder") === "on"
+    pin: formData.get("pin")
   });
   if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid input" };
 
@@ -59,8 +58,7 @@ export async function sendMoneyAction(_prev: FormState, formData: FormData): Pro
       recipientAccountNumber: parsed.data.recipientAccountNumber,
       currencyCode: parsed.data.currencyCode,
       amount: parsed.data.amount,
-      description: parsed.data.description,
-      isCrossBorder: parsed.data.isCrossBorder
+      description: parsed.data.description
     });
     revalidatePath("/dashboard");
     return { success: `Sent. Reference ${result.reference}.` };
