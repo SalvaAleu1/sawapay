@@ -530,8 +530,9 @@ model Transaction {
   currency          Currency          @relation(fields: [currencyCode], references: [code])
   amount            Decimal           @db.Decimal(24, 8)
   feeAmount         Decimal           @default(0) @db.Decimal(24, 8)
-  exchangeRateUsed  Decimal?          @db.Decimal(24, 8)
-  description       String?
+  exchangeRateUsed    Decimal?          @db.Decimal(24, 8)
+  usdEquivalentAmount Decimal?          @db.Decimal(24, 8)
+  description         String?
 
   senderUserId      String?
   recipientUserId   String?
