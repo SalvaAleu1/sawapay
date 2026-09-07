@@ -2,18 +2,18 @@ import { SignJWT, jwtVerify } from "jose";
 
 function getSecretKey(): Uint8Array {
   const secret = process.env.AUTH_SECRET;
-  if (!secret || secret.length < 16) {
-    throw new Error(
-      "AUTH_SECRET is not set (or too short). Set a long random value in your environment."
-    );
+  if (!secret || secret.length < 32) {
+    throw new Error("AUTH_SECRET must be set to a random value of at least 32 characters.");
   }
   return new TextEncoder().encode(secret);
 }
 
+export type SessionRole = "user" | "admin" | "mfa";
+
 export interface SessionTokenPayload {
-  sub: string; // user id or admin id
-  role: "user" | "admin";
-  sid: string; // session record id, for revocation checks
+  sub: string;
+  role: SessionRole;
+  sid: string;
 }
 
 export async function signSessionToken(
@@ -28,19 +28,18 @@ export async function signSessionToken(
     .sign(getSecretKey());
 }
 
-export async function verifySessionToken(
-  token: string
-): Promise<SessionTokenPayload | null> {
+export async function verifySessionToken(token: string): Promise<SessionTokenPayload | null> {
   try {
     const { payload } = await jwtVerify(token, getSecretKey());
-    if (!payload.sub || (payload.role !== "user" && payload.role !== "admin")) {
+    if (
+      !payload.sub ||
+      (payload.role !== "user" && payload.role !== "admin" && payload.role !== "mfa") ||
+      typeof payload.sid !== "string" ||
+      !payload.sid
+    ) {
       return null;
     }
-    return {
-      sub: payload.sub,
-      role: payload.role as "user" | "admin",
-      sid: (payload.sid as string) ?? ""
-    };
+    return { sub: payload.sub, role: payload.role, sid: payload.sid };
   } catch {
     return null;
   }
