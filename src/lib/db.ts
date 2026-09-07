@@ -1,7 +1,8 @@
 import { PrismaClient } from "@prisma/client";
+import { getServerEnv } from "@/lib/config/env";
 
-// Standard Next.js pattern: reuse a single PrismaClient across hot
-// reloads in development so we don't exhaust database connections.
+getServerEnv();
+
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 export const prisma =
