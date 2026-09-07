@@ -56,7 +56,7 @@ export async function previewTransferAction(
       preview: {
         recipientAccountNumber: result.recipient.accountNumber,
         recipientName: result.recipient.displayName,
-        classification: result.classification,
+        classification: result.classification as "DOMESTIC" | "CROSS_BORDER",
         currencyCode: result.currencyCode,
         amount: result.amount,
         estimatedFeeAmount: result.estimatedFeeAmount,
