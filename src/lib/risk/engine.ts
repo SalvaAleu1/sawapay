@@ -2,17 +2,21 @@ import "server-only";
 import { Decimal } from "@prisma/client/runtime/library";
 import type { PricingOperation, RiskAction, RiskMetric } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { positiveMoney } from "@/lib/core/money";
+import { toUsdEquivalent } from "@/lib/financial/usd";
 
 export interface RiskAssessmentInput {
   userId: string;
   operation: PricingOperation;
-  amountUsd: Decimal | string | number;
+  amount: Decimal | string | number;
+  currencyCode: string;
 }
 
 export interface RiskAssessment {
   decisionId: string;
   action: RiskAction;
   score: number;
+  amountUsd: Decimal;
   reasons: Array<{
     ruleKey: string;
     metric: RiskMetric;
@@ -31,10 +35,10 @@ const severity: Record<RiskAction, number> = {
 export async function assessTransactionRisk(
   input: RiskAssessmentInput
 ): Promise<RiskAssessment> {
-  const amountUsd = new Decimal(input.amountUsd);
-  if (amountUsd.lt(0)) throw new Error("Risk amount cannot be negative.");
+  const amount = positiveMoney(input.amount, input.currencyCode);
 
   return prisma.$transaction(async (tx) => {
+    const amountUsd = await toUsdEquivalent(tx, amount, input.currencyCode);
     await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${input.userId} FOR UPDATE`;
 
     const user = await tx.user.findUnique({ where: { id: input.userId } });
@@ -137,6 +141,6 @@ export async function assessTransactionRisk(
       });
     }
 
-    return { decisionId: decision.id, action, score, reasons };
+    return { decisionId: decision.id, action, score, amountUsd, reasons };
   }, { isolationLevel: "Serializable" });
 }
