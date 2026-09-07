@@ -111,6 +111,13 @@ export async function depositAction(_prev: FormState, formData: FormData): Promi
 
   try {
     const result = await initiateDeposit({ userId: user.id, ...parsed.data });
+    if (result.bankInstructions) {
+      const b = result.bankInstructions;
+      return {
+        success:
+          `Bank funding reference ${b.reference}. Transfer ${b.currencyCode} ${b.amount} to ${b.bankName}, account name ${b.accountName}, account number ${b.accountNumber}. Use the SawaPay reference exactly. Funds remain pending until bank reconciliation.`
+      };
+    }
     return {
       success:
         result.status === "PENDING"
