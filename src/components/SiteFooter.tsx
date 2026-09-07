@@ -1,68 +1,59 @@
 import Link from "next/link";
+import Brand from "@/components/Brand";
 
 const columns = [
   {
-    title: "Product",
+    title: "Products",
     links: [
       { href: "/personal", label: "Personal" },
       { href: "/business", label: "Business" },
-      { href: "/developers", label: "Developers" },
-      { href: "/pricing", label: "Pricing" }
+      { href: "/developers", label: "Developers" }
     ]
   },
   {
-    title: "Platform",
+    title: "Resources",
     links: [
-      { href: "/docs", label: "API Documentation" },
+      { href: "/docs", label: "API documentation" },
       { href: "/security", label: "Security" },
-      { href: "/help", label: "Help Center" }
+      { href: "/help", label: "Help center" }
     ]
   },
   {
-    title: "Company",
+    title: "Account",
     links: [
-      { href: "/help", label: "Contact" },
-      { href: "#", label: "Terms" },
-      { href: "#", label: "Privacy" },
-      { href: "#", label: "Compliance" }
+      { href: "/login", label: "Sign in" },
+      { href: "/register", label: "Create account" }
     ]
   }
 ];
 
 export default function SiteFooter() {
   return (
-    <footer className="border-t border-sand-100 bg-white">
-      <div className="container-page py-12 grid grid-cols-2 md:grid-cols-5 gap-8">
-        <div className="col-span-2">
-          <div className="flex items-center gap-2 font-bold text-ink-900">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-600 text-white text-xs">
-              SP
-            </span>
-            SawaPay
-          </div>
-          <p className="mt-3 text-sm text-ink-800/70 max-w-xs">
-            One wallet. Simple payments. Connected Africa. Beginning in South Sudan, built for East Africa.
+    <footer className="border-t border-black/5 bg-white">
+      <div className="container-page grid gap-10 py-14 md:grid-cols-[1.5fr_repeat(3,1fr)]">
+        <div>
+          <Brand />
+          <p className="mt-4 max-w-sm text-sm leading-6 text-ink-800/60">
+            Modern payments for people and businesses, designed for African markets and built from South Sudan outward.
           </p>
         </div>
-        {columns.map((col) => (
-          <div key={col.title}>
-            <div className="text-sm font-semibold text-ink-900">{col.title}</div>
-            <ul className="mt-3 space-y-2 text-sm text-ink-800/70">
-              {col.links.map((link) => (
-                <li key={link.label}>
-                  <Link href={link.href} className="hover:text-brand-700">
-                    {link.label}
-                  </Link>
+        {columns.map((column) => (
+          <div key={column.title}>
+            <h3 className="text-sm font-bold text-ink-950">{column.title}</h3>
+            <ul className="mt-4 space-y-3 text-sm text-ink-800/60">
+              {column.links.map((link) => (
+                <li key={link.href}>
+                  <Link href={link.href} className="transition hover:text-brand-700">{link.label}</Link>
                 </li>
               ))}
             </ul>
           </div>
         ))}
       </div>
-      <div className="border-t border-sand-100 py-6">
-        <div className="container-page text-xs text-ink-800/50">
-          © {new Date().getFullYear()} SawaPay. Not currently a licensed bank; wallet balances are held per
-          applicable regional regulatory arrangements as SawaPay operates in each market.
+      <div className="border-t border-black/5">
+        <div className="container-page flex flex-col gap-2 py-6 text-xs text-ink-800/50 sm:flex-row sm:items-center sm:justify-between">
+          <span>© {new Date().getFullYear()} SawaPay.</span>
+          <span>Availability and services may vary by market and partner coverage.</span>
         </div>
       </div>
     </footer>

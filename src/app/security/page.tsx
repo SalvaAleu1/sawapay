@@ -1,46 +1,43 @@
+import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 
 const measures = [
-  ["Ledger-first architecture", "Every balance is derived from an immutable, append-only ledger — never a single mutable number your frontend can influence."],
-  ["Dedicated transaction PIN", "A separate 4-digit PIN, hashed and never stored in plaintext, is required for every money movement."],
-  ["Idempotent payments", "Every financial API call can be retried safely without ever creating a duplicate transaction."],
-  ["Verified provider callbacks", "Payments are only marked successful after a cryptographically verified confirmation from the payment provider."],
-  ["Role-based admin access", "Administrators operate under least-privilege roles; every privileged action is written to an audit log."],
-  ["Rate limiting & brute-force protection", "Authentication and financial endpoints are rate-limited to slow credential-stuffing and PIN-guessing attempts."]
+  ["Transaction approval", "Financial actions use a separate transaction PIN rather than relying only on your sign-in password."],
+  ["Two-factor authentication", "You can add an additional sign-in verification step to your account."],
+  ["Verification controls", "Identity and business verification are tied to access to financial features."],
+  ["Activity records", "Transactions and important account actions are recorded so you can review what happened."],
+  ["Payment confirmation", "External payment movements are not treated as successful until the connected payment flow confirms them."],
+  ["Abuse protection", "Authentication and developer endpoints include rate limits and lockout controls against repeated attempts."]
 ];
 
 export default function SecurityPage() {
   return (
     <div>
       <SiteHeader />
-      <section className="container-page pt-14 pb-10">
-        <h1 className="text-4xl font-bold text-ink-900">Security is the architecture, not an afterthought.</h1>
-        <p className="mt-3 max-w-2xl text-ink-800/70">
-          SawaPay is built to handle real money. That shapes every layer of the platform, from the
-          database up.
-        </p>
-      </section>
-      <section className="bg-white border-y border-sand-100">
-        <div className="container-page py-14 grid md:grid-cols-2 gap-8">
-          {measures.map(([title, body]) => (
-            <div key={title}>
-              <div className="font-semibold text-ink-900">{title}</div>
-              <p className="mt-2 text-sm text-ink-800/70">{body}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-      <section className="container-page py-14">
-        <div className="card p-6 max-w-2xl">
-          <div className="font-semibold text-ink-900">Not yet a licensed bank</div>
-          <p className="mt-2 text-sm text-ink-800/70">
-            SawaPay does not claim banking licenses or regulatory approvals it has not actually
-            obtained. As SawaPay secures licensing and partnerships in each market, this page will
-            be updated to reflect that status accurately.
-          </p>
-        </div>
-      </section>
+      <main>
+        <section className="container-page py-16 md:py-20">
+          <span className="badge badge-available">Security</span>
+          <h1 className="mt-5 max-w-3xl text-4xl font-extrabold tracking-tight text-ink-950 md:text-5xl">Security controls designed around financial actions.</h1>
+          <p className="mt-5 max-w-2xl leading-7 text-ink-800/60">SawaPay combines account protection, transaction approval, verification, monitoring and auditable activity to reduce avoidable risk.</p>
+        </section>
+        <section className="border-y border-black/5 bg-white">
+          <div className="container-page grid gap-4 py-14 md:grid-cols-2 lg:grid-cols-3">
+            {measures.map(([title,body]) => (
+              <article key={title} className="rounded-2xl border border-black/5 p-5">
+                <span className="block h-9 w-9 rounded-xl bg-brand-50" />
+                <h2 className="mt-4 font-bold text-ink-950">{title}</h2>
+                <p className="mt-2 text-sm leading-6 text-ink-800/60">{body}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+        <section className="container-page py-14 text-center">
+          <h2 className="text-2xl font-extrabold text-ink-950">Protect your account from the start.</h2>
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-ink-800/60">Use a unique password, enable two-factor authentication, keep your transaction PIN private and review account activity regularly.</p>
+          <Link href="/login" className="btn-secondary mt-6">Go to your account</Link>
+        </section>
+      </main>
       <SiteFooter />
     </div>
   );

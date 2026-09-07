@@ -5,55 +5,27 @@ import { payMerchantAction, type FormState } from "@/app/actions/wallet";
 import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 
 const initialState: FormState = {};
-
+const field = "mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3.5 py-3 text-sm";
 function SubmitButton() {
   const { pending } = useFormStatus();
-  return (
-    <button type="submit" disabled={pending} className="btn-primary w-full disabled:opacity-60">
-      {pending ? "Paying..." : "Pay merchant"}
-    </button>
-  );
+  return <button type="submit" disabled={pending} className="btn-primary w-full disabled:opacity-60">{pending ? "Processing..." : "Review payment"}</button>;
 }
-
 export default function PayMerchantPage() {
   const [state, formAction] = useFormState(payMerchantAction, initialState);
-
   return (
-    <div className="max-w-md">
-      <h1 className="text-xl font-bold text-ink-900 mb-1">Pay a Merchant</h1>
-      <p className="text-sm text-ink-800/60 mb-6">Enter a verified merchant code (starts with SPM). Merchant pricing is calculated automatically from SawaPay's active cost and risk rules and deducted from settlement where applicable.</p>
-
-      <form action={formAction} className="card p-6 space-y-4">
-        <div>
-          <label className="text-sm font-medium text-ink-800">Merchant code</label>
-          <input name="merchantCode" placeholder="SPM10001" required className="mt-1 w-full rounded-lg border border-sand-100 px-3 py-2 text-sm font-mono" />
-        </div>
+    <div className="max-w-lg">
+      <h1 className="text-2xl font-extrabold tracking-tight text-ink-950">Pay a business</h1>
+      <p className="mb-6 mt-2 text-sm leading-6 text-ink-800/55">Enter the merchant code and amount. SawaPay will show the applicable transaction details before confirmation.</p>
+      <form action={formAction} className="card space-y-4 p-6">
+        <div><label className="text-sm font-semibold text-ink-800">Merchant code</label><input name="merchantCode" required className={field + " font-mono"} /></div>
         <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="text-sm font-medium text-ink-800">Amount</label>
-            <input name="amount" type="number" step="0.01" min="0.01" required className="mt-1 w-full rounded-lg border border-sand-100 px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label className="text-sm font-medium text-ink-800">Currency</label>
-            <select name="currencyCode" className="mt-1 w-full rounded-lg border border-sand-100 px-3 py-2 text-sm">
-              {SUPPORTED_CURRENCIES.map((c) => (
-                <option key={c.code} value={c.code}>{c.code}</option>
-              ))}
-            </select>
-          </div>
+          <div><label className="text-sm font-semibold text-ink-800">Amount</label><input name="amount" type="number" step="0.01" min="0.01" required className={field} /></div>
+          <div><label className="text-sm font-semibold text-ink-800">Currency</label><select name="currencyCode" className={field}>{SUPPORTED_CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}</select></div>
         </div>
-        <div>
-          <label className="text-sm font-medium text-ink-800">Note (optional)</label>
-          <input name="description" maxLength={280} className="mt-1 w-full rounded-lg border border-sand-100 px-3 py-2 text-sm" />
-        </div>
-        <div>
-          <label className="text-sm font-medium text-ink-800">Transaction PIN</label>
-          <input name="pin" type="password" inputMode="numeric" maxLength={4} required className="mt-1 w-full rounded-lg border border-sand-100 px-3 py-2 text-sm tracking-widest" />
-        </div>
-
-        {state.error && <p className="text-sm text-red-600">{state.error}</p>}
-        {state.success && <p className="text-sm text-brand-700">{state.success}</p>}
-
+        <div><label className="text-sm font-semibold text-ink-800">Note <span className="font-normal text-ink-800/40">(optional)</span></label><input name="description" maxLength={280} className={field} /></div>
+        <div><label className="text-sm font-semibold text-ink-800">Transaction PIN</label><input name="pin" type="password" inputMode="numeric" maxLength={4} required className={field + " tracking-[0.28em]"} /></div>
+        {state.error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{state.error}</p>}
+        {state.success && <p className="rounded-xl bg-brand-50 p-3 text-sm text-brand-800">{state.success}</p>}
         <SubmitButton />
       </form>
     </div>

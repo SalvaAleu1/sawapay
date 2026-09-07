@@ -1,53 +1,32 @@
+import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
-
-const fees = [
-  { title: "Standard transfer", rate: "3.5%", body: "Sending money between two SawaPay accounts in the same country." },
-  { title: "Cross-border transfer", rate: "4.5%", body: "Sending money to a SawaPay account in a different supported country." },
-  { title: "Merchant payment", rate: "2%", body: "Paying a SawaPay business or merchant, deducted from the merchant's settlement." },
-  { title: "Withdrawal", rate: "3.5%", body: "Withdrawing to mobile money, bank, or an authorized vendor." }
-];
 
 export default function PricingPage() {
   return (
     <div>
       <SiteHeader />
-      <section className="container-page pt-14 pb-8">
-        <h1 className="text-4xl font-bold text-ink-900">Transparent pricing</h1>
-        <p className="mt-3 max-w-xl text-ink-800/70">
-          Every fee is calculated by SawaPay's backend and shown to you before you confirm any
-          transaction. No hidden charges.
-        </p>
-      </section>
-
-      <section className="container-page pb-14 grid md:grid-cols-2 gap-6">
-        {fees.map((f) => (
-          <div key={f.title} className="card p-6">
-            <div className="flex items-baseline justify-between">
-              <div className="font-semibold text-ink-900">{f.title}</div>
-              <div className="text-2xl font-bold text-brand-700">{f.rate}</div>
-            </div>
-            <p className="mt-2 text-sm text-ink-800/70">{f.body}</p>
+      <main>
+        <section className="container-page py-16 md:py-20">
+          <span className="badge badge-available">Pricing</span>
+          <h1 className="mt-5 max-w-2xl text-4xl font-extrabold tracking-tight text-ink-950 md:text-5xl">Know the cost before you confirm.</h1>
+          <p className="mt-5 max-w-2xl leading-7 text-ink-800/60">SawaPay calculates pricing at the time of a transaction using the payment route and transaction context. You see the applicable charge before you approve the payment.</p>
+        </section>
+        <section className="border-y border-black/5 bg-white">
+          <div className="container-page grid gap-4 py-14 md:grid-cols-3">
+            {[
+              ["Clear review", "Review the amount, applicable charge and total before final confirmation."],
+              ["Context-aware", "The price can vary by transaction type, destination and payment route."],
+              ["Always current", "The confirmation screen shows the price that applies to that transaction at that moment."]
+            ].map(([title,body]) => <article key={title} className="rounded-2xl border border-black/5 p-6"><h2 className="font-bold text-ink-950">{title}</h2><p className="mt-2 text-sm leading-6 text-ink-800/60">{body}</p></article>)}
           </div>
-        ))}
-      </section>
-
-      <section className="bg-white border-y border-sand-100">
-        <div className="container-page py-14">
-          <h2 className="text-xl font-bold text-ink-900">Cards</h2>
-          <div className="mt-4 card p-6 max-w-xl">
-            <div className="flex items-center justify-between">
-              <div className="font-semibold text-ink-900">SawaPay Card</div>
-              <span className="badge badge-soon">Coming soon</span>
-            </div>
-            <p className="mt-2 text-sm text-ink-800/70">
-              Planned pricing: $2/month or $7 one-time. Card issuing will only go live once a real
-              card program partner is integrated — SawaPay does not display card products as active
-              until then.
-            </p>
-          </div>
-        </div>
-      </section>
+        </section>
+        <section className="container-page py-16 text-center">
+          <h2 className="text-2xl font-extrabold text-ink-950">See the details before you move money.</h2>
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-ink-800/60">SawaPay keeps pricing inside the transaction flow so you can review the current cost before confirming.</p>
+          <Link href="/register" className="btn-primary mt-6">Create account</Link>
+        </section>
+      </main>
       <SiteFooter />
     </div>
   );

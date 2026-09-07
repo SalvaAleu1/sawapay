@@ -5,31 +5,20 @@ import CreateApplicationForm from "./CreateApplicationForm";
 
 export default async function DeveloperDashboardPage() {
   const user = await requireCurrentUserOrRedirect();
-  const developer = await prisma.developer.findUnique({
-    where: { userId: user.id },
-    include: { applications: { include: { apiKeys: true }, orderBy: { createdAt: "desc" } } }
-  });
-
+  const developer = await prisma.developer.findUnique({where:{userId:user.id},include:{applications:{include:{apiKeys:true},orderBy:{createdAt:"desc"}}}});
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-xl font-bold text-ink-900 mb-1">Applications</h1>
-        <p className="text-sm text-ink-800/60">Create an application to get sandbox and production API credentials.</p>
-      </div>
-
-      <CreateApplicationForm />
-
-      <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-4">
-        {developer?.applications.map((app) => (
-          <Link key={app.id} href={`/developers/dashboard/applications/${app.id}`} className="card p-5 hover:border-brand-400">
-            <div className="font-semibold text-ink-900">{app.name}</div>
-            <div className="mt-1 text-xs text-ink-800/50">{app.apiKeys.length} API key(s)</div>
-            <div className="mt-3 text-xs text-ink-800/40">Created {app.createdAt.toLocaleDateString()}</div>
+      <div><p className="text-xs font-extrabold uppercase tracking-[0.14em] text-brand-700">Developer platform</p><h1 className="mt-2 text-2xl font-extrabold tracking-tight text-ink-950">Applications</h1><p className="mt-2 text-sm text-ink-800/55">Create and manage the applications that connect to SawaPay.</p></div>
+      <CreateApplicationForm/>
+      <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
+        {developer?.applications.map((app)=>(
+          <Link key={app.id} href={`/developers/dashboard/applications/${app.id}`} className="card p-5 transition hover:-translate-y-0.5 hover:border-brand-300">
+            <div className="font-bold text-ink-950">{app.name}</div>
+            <div className="mt-2 text-xs text-ink-800/45">{app.apiKeys.length} API key{app.apiKeys.length===1?"":"s"}</div>
+            <div className="mt-4 text-xs text-ink-800/35">Created {app.createdAt.toLocaleDateString()}</div>
           </Link>
         ))}
-        {(!developer || developer.applications.length === 0) && (
-          <div className="text-sm text-ink-800/50">No applications yet.</div>
-        )}
+        {(!developer||developer.applications.length===0)&&<div className="rounded-2xl border border-dashed border-black/10 p-6 text-sm text-ink-800/45">No applications yet.</div>}
       </div>
     </div>
   );
