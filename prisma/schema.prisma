@@ -427,9 +427,10 @@ model Wallet {
   @@unique([userId])
 }
 
-// One row per (wallet, currency). `balance` is authoritative and is
-// only ever mutated inside a database transaction alongside matching
-// LedgerEntry rows — see src/lib/ledger.ts.
+// One row per (wallet, currency). This is the spendable-state projection:
+// balance = available, with separate pending and reserved buckets.
+// Accounting truth is JournalEntry + JournalLine; wallet projection and
+// legacy LedgerEntry history are updated atomically with journals.
 model WalletBalance {
   id           String   @id @default(cuid())
   walletId     String
