@@ -100,7 +100,19 @@ export const withdrawalSchema = z.object({
   channel: z.enum(["mobile_money_vendor", "bank", "agent"]),
   destinationDetail: z.string().min(3).max(120),
   providerKey: z.string().optional(),
+  beneficiaryName: z.string().trim().min(2).max(160).optional(),
+  bankName: z.string().trim().min(2).max(160).optional(),
+  bankCode: z.string().trim().max(40).optional(),
   pin: z.string().regex(/^\d{4}$/)
+}).superRefine((data, ctx) => {
+  if (data.channel === "bank") {
+    if (!data.beneficiaryName) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["beneficiaryName"], message: "Beneficiary name is required for bank withdrawal." });
+    }
+    if (!data.bankName) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["bankName"], message: "Bank name is required for bank withdrawal." });
+    }
+  }
 });
 
 export const kycPersonalSchema = z.object({
