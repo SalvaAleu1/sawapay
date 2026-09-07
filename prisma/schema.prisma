@@ -639,6 +639,7 @@ model Transaction {
   internalTransfer InternalTransfer?
   providerMovement ProviderMovement?
   bankFundingInstruction BankFundingInstruction?
+  bankPayoutInstruction BankPayoutInstruction?
   settlementItem  SettlementItem?
   reconciliationRecords ReconciliationRecord[]
   pricingQuote    PricingQuote?
@@ -779,6 +780,20 @@ model BankFundingInstruction {
   createdAt           DateTime              @default(now())
 
   @@index([status, expiresAt])
+}
+
+model BankPayoutInstruction {
+  id                     String      @id @default(cuid())
+  transactionId          String      @unique
+  transaction            Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  beneficiaryName        String
+  accountNumberEncrypted String
+  accountNumberMasked    String
+  bankName               String
+  bankCode               String?
+  createdAt              DateTime    @default(now())
+
+  @@index([bankName, createdAt])
 }
 
 model SettlementBatch {
