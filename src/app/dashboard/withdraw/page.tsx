@@ -47,8 +47,22 @@ export default function WithdrawPage() {
           </select>
         </div>
         <div>
-          <label className="text-sm font-medium text-ink-800">Destination (e.g. phone number)</label>
+          <label className="text-sm font-medium text-ink-800">Destination account / phone number</label>
           <input name="destinationDetail" required minLength={3} className="mt-1 w-full rounded-lg border border-sand-100 px-3 py-2 text-sm" />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="text-sm font-medium text-ink-800">Beneficiary name (bank only)</label>
+            <input name="beneficiaryName" className="mt-1 w-full rounded-lg border border-sand-100 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label className="text-sm font-medium text-ink-800">Bank name (bank only)</label>
+            <input name="bankName" className="mt-1 w-full rounded-lg border border-sand-100 px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div>
+          <label className="text-sm font-medium text-ink-800">Bank code (optional)</label>
+          <input name="bankCode" className="mt-1 w-full rounded-lg border border-sand-100 px-3 py-2 text-sm" />
         </div>
         <div>
           <label className="text-sm font-medium text-ink-800">Preferred provider (optional)</label>
