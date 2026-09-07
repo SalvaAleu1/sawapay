@@ -79,7 +79,7 @@ async function main() {
       personalAccount: {
         create: { accountNumber: secondAccountNumber }
       },
-      wallet: { create: {} }
+      wallets: { create: {} }
     }
   });
 
