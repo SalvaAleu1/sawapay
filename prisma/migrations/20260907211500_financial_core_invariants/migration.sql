@@ -4,6 +4,9 @@ ALTER TABLE "WalletBalance"
   ADD COLUMN "pendingBalance" DECIMAL(24,8) NOT NULL DEFAULT 0,
   ADD COLUMN "reservedBalance" DECIMAL(24,8) NOT NULL DEFAULT 0;
 
+ALTER TABLE "Transaction"
+  ADD COLUMN "usdEquivalentAmount" DECIMAL(24,8);
+
 ALTER TABLE "WalletBalance"
   ADD CONSTRAINT "WalletBalance_available_nonnegative" CHECK ("balance" >= 0),
   ADD CONSTRAINT "WalletBalance_pending_nonnegative" CHECK ("pendingBalance" >= 0),
@@ -57,7 +60,12 @@ DECLARE
   parent_status "JournalStatus";
   parent_id TEXT;
 BEGIN
-  parent_id := COALESCE(OLD."journalEntryId", NEW."journalEntryId");
+  IF TG_OP = 'DELETE' THEN
+    parent_id := OLD."journalEntryId";
+  ELSE
+    parent_id := NEW."journalEntryId";
+  END IF;
+
   SELECT "status" INTO parent_status
   FROM "JournalEntry"
   WHERE "id" = parent_id;
@@ -66,7 +74,10 @@ BEGIN
     RAISE EXCEPTION 'Journal lines for posted journal % are immutable', parent_id;
   END IF;
 
-  RETURN COALESCE(NEW, OLD);
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  RETURN NEW;
 END;
 $$;
 
