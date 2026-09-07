@@ -46,6 +46,7 @@ jobs:
       - run: npm run test:merchant-tools-refunds
       - run: npm run test:production-readiness
       - run: npm run test:ops-observability
+      - run: npm run test:data-api-lockdown
       - run: node --check scripts/security-smoke.mjs
       - run: node --check scripts/load-smoke.mjs
       - run: node --check scripts/backup-database.mjs

@@ -31,7 +31,8 @@
     "test:ops-observability": "node --conditions=react-server --import tsx scripts/verify-ops-observability.ts",
     "ops:cycle": "node --conditions=react-server --import tsx scripts/run-ops-cycle.ts",
     "security:smoke": "node scripts/security-smoke.mjs",
-    "load:smoke": "node scripts/load-smoke.mjs"
+    "load:smoke": "node scripts/load-smoke.mjs",
+    "test:data-api-lockdown": "node --conditions=react-server --import tsx scripts/verify-data-api-lockdown.ts"
   },
   "dependencies": {
     "@prisma/client": "5.19.1",

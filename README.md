@@ -20,6 +20,7 @@ The repository now contains the full 24-phase product build plus post-build prod
 - Production readiness probes, privacy-preserving database rate limiting, financial-integrity auditing and guarded backup/restore tooling.
 - Request correlation IDs, structured redacted logs, runtime security headers, persisted operations-cycle runs and database-leased background worker orchestration.
 - Staging security-smoke and concurrent load-smoke harnesses with explicit pass/fail thresholds.
+- Supabase public-schema lockdown: all Prisma application tables have RLS enabled and anonymous/authenticated Data API privileges revoked; SawaPay uses direct Prisma/Postgres access for financial data.
 - Automated CI covering migrations, the financial core, pricing/risk/routing, money rails, FX/notifications/compliance, merchant tools/refunds, production-safety checks, TypeScript and the production Next.js build.
 
 Architecture history is documented in `docs/architecture/`.
