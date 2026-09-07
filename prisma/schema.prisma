@@ -213,6 +213,46 @@ enum RouteHealth {
   DOWN
 }
 
+enum TransferClassification {
+  DOMESTIC
+  CROSS_BORDER
+}
+
+enum BankInstructionStatus {
+  PENDING
+  MATCHED
+  SETTLED
+  EXPIRED
+  CANCELLED
+}
+
+enum SettlementBatchStatus {
+  DRAFT
+  READY
+  SUBMITTED
+  SETTLED
+  FAILED
+  CANCELLED
+}
+
+enum SettlementItemStatus {
+  PENDING
+  SUBMITTED
+  SETTLED
+  FAILED
+}
+
+enum ReconciliationStatus {
+  UNMATCHED
+  MATCHED
+  EXCEPTION
+}
+
+enum ReconciliationSource {
+  BANK
+  MOBILE_MONEY
+}
+
 // ---------------------------------------------------------------
 // Identity & accounts
 // ---------------------------------------------------------------
@@ -596,6 +636,11 @@ model Transaction {
   merchantPayment MerchantPayment?
   deposit         Deposit?
   withdrawal      Withdrawal?
+  internalTransfer InternalTransfer?
+  providerMovement ProviderMovement?
+  bankFundingInstruction BankFundingInstruction?
+  settlementItem  SettlementItem?
+  reconciliationRecords ReconciliationRecord[]
   pricingQuote    PricingQuote?
   riskDecisions   RiskDecision[]
   routingDecisions RoutingDecision[]
@@ -604,6 +649,41 @@ model Transaction {
   @@index([recipientUserId, createdAt])
   @@index([status])
   @@index([type])
+}
+
+model InternalTransfer {
+  id                         String                 @id @default(cuid())
+  transactionId              String                 @unique
+  transaction                Transaction            @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  senderAccountNumberSnapshot String
+  recipientAccountNumberSnapshot String
+  classification             TransferClassification
+  senderCountryCode          String
+  recipientCountryCode       String
+  createdAt                  DateTime               @default(now())
+
+  @@index([classification, createdAt])
+  @@index([recipientAccountNumberSnapshot, createdAt])
+}
+
+model ProviderMovement {
+  id                 String            @id @default(cuid())
+  transactionId      String            @unique
+  transaction        Transaction       @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  providerKey        String
+  flow               PaymentFlow
+  requestReference   String            @unique
+  providerReference  String?
+  status             TransactionStatus @default(PENDING)
+  providerStatus     String?
+  lastPolledAt       DateTime?
+  callbackReceivedAt DateTime?
+  rawResponse        Json?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  @@index([providerKey, providerReference])
+  @@index([status, updatedAt])
 }
 
 model MerchantPayment {
@@ -662,6 +742,105 @@ model Agent {
 // ---------------------------------------------------------------
 // Payment providers
 // ---------------------------------------------------------------
+
+model BankSettlementAccount {
+  id                     String   @id @default(cuid())
+  bankName               String
+  accountName            String
+  accountNumberEncrypted String
+  accountNumberMasked    String
+  currencyCode           String
+  countryCode            String
+  bankCode               String?
+  branchCode             String?
+  swiftCode              String?
+  isActive               Boolean  @default(true)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  fundingInstructions BankFundingInstruction[]
+  settlementBatches   SettlementBatch[]
+
+  @@index([currencyCode, countryCode, isActive])
+}
+
+model BankFundingInstruction {
+  id                  String                @id @default(cuid())
+  transactionId       String                @unique
+  transaction         Transaction           @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  settlementAccountId String
+  settlementAccount   BankSettlementAccount @relation(fields: [settlementAccountId], references: [id], onDelete: Restrict)
+  reference           String                @unique
+  expectedAmount      Decimal               @db.Decimal(24, 8)
+  currencyCode        String
+  status              BankInstructionStatus @default(PENDING)
+  expiresAt           DateTime
+  matchedAt           DateTime?
+  createdAt           DateTime              @default(now())
+
+  @@index([status, expiresAt])
+}
+
+model SettlementBatch {
+  id                      String                @id @default(cuid())
+  reference               String                @unique
+  currencyCode            String
+  bankSettlementAccountId String
+  bankSettlementAccount   BankSettlementAccount @relation(fields: [bankSettlementAccountId], references: [id], onDelete: Restrict)
+  status                  SettlementBatchStatus @default(DRAFT)
+  totalAmount             Decimal               @default(0) @db.Decimal(24, 8)
+  itemCount               Int                   @default(0)
+  createdByAdminId        String?
+  createdByAdmin          AdminUser?            @relation(fields: [createdByAdminId], references: [id], onDelete: SetNull)
+  submittedAt             DateTime?
+  settledAt               DateTime?
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+
+  items SettlementItem[]
+
+  @@index([status, createdAt])
+  @@index([currencyCode, createdAt])
+}
+
+model SettlementItem {
+  id                     String               @id @default(cuid())
+  batchId                String
+  batch                  SettlementBatch      @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  transactionId          String               @unique
+  transaction            Transaction          @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  amount                 Decimal              @db.Decimal(24, 8)
+  beneficiaryName        String
+  accountNumberEncrypted String
+  accountNumberMasked    String
+  bankName               String
+  bankCode               String?
+  status                 SettlementItemStatus @default(PENDING)
+  externalReference      String?
+  failureReason          String?
+  createdAt              DateTime             @default(now())
+  updatedAt              DateTime             @updatedAt
+
+  @@index([batchId, status])
+}
+
+model ReconciliationRecord {
+  id                String               @id @default(cuid())
+  source            ReconciliationSource
+  externalReference String
+  transactionId     String?
+  transaction       Transaction?         @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+  amount            Decimal              @db.Decimal(24, 8)
+  currencyCode      String
+  status            ReconciliationStatus @default(UNMATCHED)
+  matchedAt         DateTime?
+  rawPayload        Json?
+  createdAt         DateTime             @default(now())
+
+  @@unique([source, externalReference])
+  @@index([status, createdAt])
+  @@index([transactionId])
+}
 
 model PaymentProviderConfig {
   id          String         @id @default(cuid())
@@ -893,6 +1072,7 @@ model AdminUser {
   complianceCases  ComplianceCase[]
   exchangeRates    ExchangeRate[]
   auditLogs        AuditLog[]
+  settlementBatches SettlementBatch[]
 }
 
 // Never editable or deletable at the application layer.
