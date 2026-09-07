@@ -7,7 +7,7 @@ const TIMEOUT_MS = 10_000;
 function maskEmail(email: string) {
   const [name, domain] = email.split("@");
   if (!domain) return "***";
-  return `${name.slice(0, 2)}***@${domain}`;
+  return `${(name ?? "").slice(0, 2)}***@${domain}`;
 }
 function emailConfigured() { return Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM); }
 
