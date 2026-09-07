@@ -1,126 +1,55 @@
 import { Decimal } from "@prisma/client/runtime/library";
-import type { Prisma, PrismaClient } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { generateTransactionReference } from "@/lib/accountNumber";
 import { calculateFee, type FeeKind } from "@/lib/fees";
 import { writeAuditLog } from "@/lib/audit";
+import { normalizeMoney, positiveMoney } from "@/lib/core/money";
+import { resolvePaymentIdentity } from "@/lib/identity/paymentIdentity";
+import { LedgerError } from "@/lib/financial/errors";
+import {
+  ensureWallet,
+  getOrCreateBalanceRow,
+  debitAvailable,
+  creditAvailable
+} from "@/lib/financial/walletEngine";
+import {
+  getRevenueAccount,
+  getUserWalletLiabilityAccount,
+  postJournal
+} from "@/lib/financial/generalLedger";
 
 type Tx = Prisma.TransactionClient;
 
 export const SYSTEM_REVENUE_USER_EMAIL = "revenue@sawapay.internal";
 
-export class LedgerError extends Error {
-  code: string;
-  constructor(code: string, message: string) {
-    super(message);
-    this.code = code;
-    this.name = "LedgerError";
-  }
+interface NormalizedFee {
+  feeAmount: Decimal;
+  totalDebit: Decimal;
+  recipientAmount: Decimal;
 }
 
-/**
- * Ensures a user has a wallet row. Wallets are created lazily on
- * first use (e.g. at registration) but this guards any call site.
- */
-export async function ensureWallet(tx: Tx, userId: string) {
-  return tx.wallet.upsert({
-    where: { userId },
-    update: {},
-    create: { userId }
-  });
-}
+function normalizedFee(
+  kind: FeeKind,
+  amount: Decimal,
+  currencyCode: string
+): NormalizedFee {
+  const raw = calculateFee(kind, amount);
+  const feeAmount = normalizeMoney(raw.feeAmount, currencyCode);
 
-async function getOrCreateBalanceRow(tx: Tx, walletId: string, currencyCode: string) {
-  return tx.walletBalance.upsert({
-    where: { walletId_currencyCode: { walletId, currencyCode } },
-    update: {},
-    create: { walletId, currencyCode, balance: new Decimal(0) }
-  });
-}
-
-/**
- * Debits a wallet. Locks the balance row for the duration of the
- * enclosing transaction (via SELECT ... FOR UPDATE) so concurrent
- * debits against the same wallet cannot race past a zero balance.
- */
-async function debitWallet(
-  tx: Tx,
-  args: { walletId: string; currencyCode: string; amount: Decimal; transactionId: string }
-) {
-  const { walletId, currencyCode, amount, transactionId } = args;
-  if (amount.lte(0)) throw new LedgerError("INVALID_AMOUNT", "Debit amount must be positive");
-
-  await getOrCreateBalanceRow(tx, walletId, currencyCode);
-
-  const locked = await tx.$queryRaw<{ id: string; balance: string }[]>`
-    SELECT "id", "balance" FROM "WalletBalance"
-    WHERE "walletId" = ${walletId} AND "currencyCode" = ${currencyCode}
-    FOR UPDATE
-  `;
-  const row = locked[0];
-  if (!row) throw new LedgerError("WALLET_NOT_FOUND", "Wallet balance row not found");
-
-  const currentBalance = new Decimal(row.balance);
-  if (currentBalance.lt(amount)) {
-    throw new LedgerError("INSUFFICIENT_BALANCE", "Insufficient balance");
-  }
-  const newBalance = currentBalance.sub(amount);
-
-  await tx.walletBalance.update({
-    where: { id: row.id },
-    data: { balance: newBalance }
-  });
-
-  await tx.ledgerEntry.create({
-    data: {
-      transactionId,
-      walletId,
-      currencyCode,
-      direction: "DEBIT",
-      amount,
-      balanceAfter: newBalance
+  if (kind === "MERCHANT_PAYMENT") {
+    const recipientAmount = amount.sub(feeAmount);
+    if (recipientAmount.lte(0)) {
+      throw new LedgerError("INVALID_FEE", "Fee cannot consume the entire payment.");
     }
-  });
+    return { feeAmount, totalDebit: amount, recipientAmount };
+  }
 
-  return newBalance;
-}
-
-async function creditWallet(
-  tx: Tx,
-  args: { walletId: string; currencyCode: string; amount: Decimal; transactionId: string }
-) {
-  const { walletId, currencyCode, amount, transactionId } = args;
-  if (amount.lte(0)) throw new LedgerError("INVALID_AMOUNT", "Credit amount must be positive");
-
-  await getOrCreateBalanceRow(tx, walletId, currencyCode);
-
-  const locked = await tx.$queryRaw<{ id: string; balance: string }[]>`
-    SELECT "id", "balance" FROM "WalletBalance"
-    WHERE "walletId" = ${walletId} AND "currencyCode" = ${currencyCode}
-    FOR UPDATE
-  `;
-  const row = locked[0];
-  if (!row) throw new LedgerError("WALLET_NOT_FOUND", "Wallet balance row not found");
-
-  const newBalance = new Decimal(row.balance).add(amount);
-
-  await tx.walletBalance.update({
-    where: { id: row.id },
-    data: { balance: newBalance }
-  });
-
-  await tx.ledgerEntry.create({
-    data: {
-      transactionId,
-      walletId,
-      currencyCode,
-      direction: "CREDIT",
-      amount,
-      balanceAfter: newBalance
-    }
-  });
-
-  return newBalance;
+  return {
+    feeAmount,
+    totalDebit: amount.add(feeAmount),
+    recipientAmount: amount
+  };
 }
 
 async function getRevenueWalletId(tx: Tx): Promise<string> {
@@ -128,46 +57,87 @@ async function getRevenueWalletId(tx: Tx): Promise<string> {
   if (!systemUser) {
     throw new LedgerError(
       "REVENUE_ACCOUNT_MISSING",
-      "SawaPay revenue account is not seeded. Run `npm run db:seed`."
+      "SawaPay revenue account is not seeded. Run npm run db:seed."
     );
   }
-  const wallet = await ensureWallet(tx, systemUser.id);
-  return wallet.id;
+  return (await ensureWallet(tx, systemUser.id)).id;
 }
 
-async function checkDailyPersonalLimit(
+async function toUsdEquivalent(
+  tx: Tx,
+  amount: Decimal,
+  currencyCode: string
+): Promise<Decimal> {
+  if (currencyCode === "USD") return normalizeMoney(amount, "USD");
+
+  const direct = await tx.exchangeRate.findFirst({
+    where: {
+      baseCurrencyCode: currencyCode,
+      quoteCurrencyCode: "USD",
+      isActive: true
+    },
+    orderBy: { createdAt: "desc" }
+  });
+
+  if (direct) {
+    const rate = Decimal.max(direct.buyRate, direct.sellRate);
+    return normalizeMoney(amount.mul(rate), "USD");
+  }
+
+  const inverse = await tx.exchangeRate.findFirst({
+    where: {
+      baseCurrencyCode: "USD",
+      quoteCurrencyCode: currencyCode,
+      isActive: true
+    },
+    orderBy: { createdAt: "desc" }
+  });
+
+  if (inverse) {
+    const denominator = Decimal.min(inverse.buyRate, inverse.sellRate);
+    if (denominator.lte(0)) {
+      throw new LedgerError("LIMIT_RATE_UNAVAILABLE", "A valid USD limit conversion rate is unavailable.");
+    }
+    return normalizeMoney(amount.div(denominator), "USD");
+  }
+
+  throw new LedgerError(
+    "LIMIT_RATE_UNAVAILABLE",
+    "A USD conversion rate is required before this personal-account transaction can be processed."
+  );
+}
+
+export async function checkDailyPersonalLimit(
   tx: Tx,
   userId: string,
-  additionalUsdEquivalent: Decimal
-) {
+  additionalAmount: Decimal,
+  currencyCode: string
+): Promise<Decimal | null> {
   const account = await tx.personalAccount.findUnique({ where: { userId } });
-  if (!account) return; // business accounts have no fixed limit (spec section 5)
+  if (!account) return null;
 
-  const wallet = await tx.wallet.findUnique({ where: { userId } });
-  if (!wallet) return;
-
+  const additionalUsd = await toUsdEquivalent(tx, additionalAmount, currencyCode);
   const since = new Date();
   since.setHours(0, 0, 0, 0);
 
-  const todaysDebits = await tx.ledgerEntry.aggregate({
+  const used = await tx.transaction.aggregate({
     where: {
-      walletId: wallet.id,
-      direction: "DEBIT",
+      senderUserId: userId,
+      status: { in: ["PENDING", "PROCESSING", "COMPLETED"] },
       createdAt: { gte: since }
     },
-    _sum: { amount: true }
+    _sum: { usdEquivalentAmount: true }
   });
 
-  // NOTE: this sums raw debit amounts across currencies as a simple
-  // approximation. A production deployment should convert each debit
-  // to its USD-equivalent at the rate in effect when it occurred.
-  const spentToday = new Decimal(todaysDebits._sum.amount ?? 0);
-  if (spentToday.add(additionalUsdEquivalent).gt(account.dailyLimitUsdEquivalent)) {
+  const spentToday = new Decimal(used._sum.usdEquivalentAmount ?? 0);
+  if (spentToday.add(additionalUsd).gt(account.dailyLimitUsdEquivalent)) {
     throw new LedgerError(
       "DAILY_LIMIT_EXCEEDED",
-      `This transaction would exceed your daily limit of ${account.dailyLimitUsdEquivalent.toString()}.`
+      "This transaction would exceed your daily personal-account limit."
     );
   }
+
+  return additionalUsd;
 }
 
 export interface TransferParams {
@@ -186,16 +156,8 @@ export interface TransferResult {
   status: string;
 }
 
-/**
- * Sends money from one SawaPay user to another, identified by the
- * recipient's account number. Fully atomic: either every ledger
- * entry is written and both balances update, or nothing happens.
- */
 export async function transferFunds(params: TransferParams): Promise<TransferResult> {
-  const amount =
-    params.amount instanceof Decimal ? params.amount : new Decimal(params.amount);
-
-  if (amount.lte(0)) throw new LedgerError("INVALID_AMOUNT", "Amount must be positive");
+  const amount = positiveMoney(params.amount, params.currencyCode);
 
   return prisma.$transaction(
     async (tx) => {
@@ -209,32 +171,31 @@ export async function transferFunds(params: TransferParams): Promise<TransferRes
       }
 
       const sender = await tx.user.findUnique({ where: { id: params.senderUserId } });
-      if (!sender) throw new LedgerError("SENDER_NOT_FOUND", "Sender not found");
-      if (sender.status !== "ACTIVE") {
-        throw new LedgerError("ACCOUNT_NOT_ACTIVE", "Sender account is not active");
+      if (!sender || sender.status !== "ACTIVE") {
+        throw new LedgerError("ACCOUNT_NOT_ACTIVE", "Sender account is not active.");
       }
 
-      const recipientAccount = await tx.personalAccount.findUnique({
-        where: { accountNumber: params.recipientAccountNumber },
-        include: { user: true }
-      });
-      if (!recipientAccount) {
-        throw new LedgerError("RECIPIENT_NOT_FOUND", "Recipient account number not found");
+      const recipient = await resolvePaymentIdentity(params.recipientAccountNumber, tx);
+      if (recipient.kind !== "PERSONAL") {
+        throw new LedgerError("INVALID_RECIPIENT", "Use merchant payment for an SPM merchant code.");
       }
-      if (recipientAccount.user.status !== "ACTIVE") {
-        throw new LedgerError("RECIPIENT_NOT_ACTIVE", "Recipient account is not active");
-      }
-      if (recipientAccount.userId === sender.id) {
-        throw new LedgerError("INVALID_RECIPIENT", "Cannot send money to yourself");
+      if (recipient.userId === sender.id) {
+        throw new LedgerError("INVALID_RECIPIENT", "Cannot send money to yourself.");
       }
 
-      const feeKind: FeeKind = params.isCrossBorder ? "CROSS_BORDER_TRANSFER" : "STANDARD_TRANSFER";
-      const fee = calculateFee(feeKind, amount);
-
-      await checkDailyPersonalLimit(tx, sender.id, fee.totalDebit);
+      const feeKind: FeeKind = params.isCrossBorder
+        ? "CROSS_BORDER_TRANSFER"
+        : "STANDARD_TRANSFER";
+      const fee = normalizedFee(feeKind, amount, params.currencyCode);
+      const usdEquivalentAmount = await checkDailyPersonalLimit(
+        tx,
+        sender.id,
+        fee.totalDebit,
+        params.currencyCode
+      );
 
       const senderWallet = await ensureWallet(tx, sender.id);
-      const recipientWallet = await ensureWallet(tx, recipientAccount.userId);
+      const recipientWallet = await ensureWallet(tx, recipient.userId);
       const revenueWalletId = await getRevenueWalletId(tx);
 
       const reference = generateTransactionReference();
@@ -247,34 +208,52 @@ export async function transferFunds(params: TransferParams): Promise<TransferRes
           currencyCode: params.currencyCode,
           amount,
           feeAmount: fee.feeAmount,
+          usdEquivalentAmount,
           description: params.description,
           senderUserId: sender.id,
-          recipientUserId: recipientAccount.userId
+          recipientUserId: recipient.userId
         }
       });
 
-      await debitWallet(tx, {
+      await debitAvailable(tx, {
         walletId: senderWallet.id,
         currencyCode: params.currencyCode,
         amount: fee.totalDebit,
         transactionId: transaction.id
       });
-
-      await creditWallet(tx, {
+      await creditAvailable(tx, {
         walletId: recipientWallet.id,
         currencyCode: params.currencyCode,
         amount: fee.recipientAmount,
         transactionId: transaction.id
       });
-
       if (fee.feeAmount.gt(0)) {
-        await creditWallet(tx, {
+        await creditAvailable(tx, {
           walletId: revenueWalletId,
           currencyCode: params.currencyCode,
           amount: fee.feeAmount,
           transactionId: transaction.id
         });
       }
+
+      const senderLiability = await getUserWalletLiabilityAccount(tx, sender.id, params.currencyCode);
+      const recipientLiability = await getUserWalletLiabilityAccount(tx, recipient.userId, params.currencyCode);
+      const revenue = fee.feeAmount.gt(0)
+        ? await getRevenueAccount(tx, params.currencyCode)
+        : null;
+
+      await postJournal(tx, {
+        transactionId: transaction.id,
+        description: "SawaPay wallet transfer",
+        metadata: { reference, feeKind },
+        lines: [
+          { ledgerAccountId: senderLiability.id, direction: "DEBIT", amount: fee.totalDebit },
+          { ledgerAccountId: recipientLiability.id, direction: "CREDIT", amount: fee.recipientAmount },
+          ...(revenue
+            ? [{ ledgerAccountId: revenue.id, direction: "CREDIT" as const, amount: fee.feeAmount }]
+            : [])
+        ]
+      });
 
       const completed = await tx.transaction.update({
         where: { id: transaction.id },
@@ -309,9 +288,7 @@ export interface MerchantPaymentParams {
 }
 
 export async function payMerchant(params: MerchantPaymentParams): Promise<TransferResult> {
-  const amount =
-    params.amount instanceof Decimal ? params.amount : new Decimal(params.amount);
-  if (amount.lte(0)) throw new LedgerError("INVALID_AMOUNT", "Amount must be positive");
+  const amount = positiveMoney(params.amount, params.currencyCode);
 
   return prisma.$transaction(
     async (tx) => {
@@ -326,23 +303,27 @@ export async function payMerchant(params: MerchantPaymentParams): Promise<Transf
 
       const payer = await tx.user.findUnique({ where: { id: params.payerUserId } });
       if (!payer || payer.status !== "ACTIVE") {
-        throw new LedgerError("ACCOUNT_NOT_ACTIVE", "Payer account is not active");
+        throw new LedgerError("ACCOUNT_NOT_ACTIVE", "Payer account is not active.");
       }
 
-      const business = await tx.businessAccount.findUnique({
-        where: { merchantCode: params.merchantCode },
-        include: { user: true }
-      });
-      if (!business) throw new LedgerError("MERCHANT_NOT_FOUND", "Merchant not found");
-      if (business.user.status !== "ACTIVE") {
-        throw new LedgerError("MERCHANT_NOT_ACTIVE", "Merchant account is not active");
+      const merchant = await resolvePaymentIdentity(params.merchantCode, tx);
+      if (merchant.kind !== "BUSINESS") {
+        throw new LedgerError("MERCHANT_NOT_FOUND", "Merchant code was not found.");
+      }
+      if (merchant.userId === payer.id) {
+        throw new LedgerError("INVALID_MERCHANT", "You cannot pay your own business account.");
       }
 
-      const fee = calculateFee("MERCHANT_PAYMENT", amount);
-      await checkDailyPersonalLimit(tx, payer.id, amount);
+      const fee = normalizedFee("MERCHANT_PAYMENT", amount, params.currencyCode);
+      const usdEquivalentAmount = await checkDailyPersonalLimit(
+        tx,
+        payer.id,
+        fee.totalDebit,
+        params.currencyCode
+      );
 
       const payerWallet = await ensureWallet(tx, payer.id);
-      const merchantWallet = await ensureWallet(tx, business.userId);
+      const merchantWallet = await ensureWallet(tx, merchant.userId);
       const revenueWalletId = await getRevenueWalletId(tx);
 
       const reference = generateTransactionReference();
@@ -355,28 +336,27 @@ export async function payMerchant(params: MerchantPaymentParams): Promise<Transf
           currencyCode: params.currencyCode,
           amount,
           feeAmount: fee.feeAmount,
+          usdEquivalentAmount,
           description: params.description,
           senderUserId: payer.id,
-          merchantAccountId: business.id
+          merchantAccountId: merchant.businessAccountId
         }
       });
 
-      await debitWallet(tx, {
+      await debitAvailable(tx, {
         walletId: payerWallet.id,
         currencyCode: params.currencyCode,
         amount: fee.totalDebit,
         transactionId: transaction.id
       });
-
-      await creditWallet(tx, {
+      await creditAvailable(tx, {
         walletId: merchantWallet.id,
         currencyCode: params.currencyCode,
         amount: fee.recipientAmount,
         transactionId: transaction.id
       });
-
       if (fee.feeAmount.gt(0)) {
-        await creditWallet(tx, {
+        await creditAvailable(tx, {
           walletId: revenueWalletId,
           currencyCode: params.currencyCode,
           amount: fee.feeAmount,
@@ -384,10 +364,29 @@ export async function payMerchant(params: MerchantPaymentParams): Promise<Transf
         });
       }
 
+      const payerLiability = await getUserWalletLiabilityAccount(tx, payer.id, params.currencyCode);
+      const merchantLiability = await getUserWalletLiabilityAccount(tx, merchant.userId, params.currencyCode);
+      const revenue = fee.feeAmount.gt(0)
+        ? await getRevenueAccount(tx, params.currencyCode)
+        : null;
+
+      await postJournal(tx, {
+        transactionId: transaction.id,
+        description: "SawaPay merchant payment",
+        metadata: { reference, merchantCode: merchant.identifier },
+        lines: [
+          { ledgerAccountId: payerLiability.id, direction: "DEBIT", amount: fee.totalDebit },
+          { ledgerAccountId: merchantLiability.id, direction: "CREDIT", amount: fee.recipientAmount },
+          ...(revenue
+            ? [{ ledgerAccountId: revenue.id, direction: "CREDIT" as const, amount: fee.feeAmount }]
+            : [])
+        ]
+      });
+
       await tx.merchantPayment.create({
         data: {
           transactionId: transaction.id,
-          businessAccountId: business.id,
+          businessAccountId: merchant.businessAccountId,
           payerUserId: payer.id,
           netSettlement: fee.recipientAmount
         }
@@ -405,7 +404,7 @@ export async function payMerchant(params: MerchantPaymentParams): Promise<Transf
           action: "merchant_payment.completed",
           targetType: "Transaction",
           targetId: transaction.id,
-          metadata: { reference, merchantCode: params.merchantCode }
+          metadata: { reference, merchantCode: merchant.identifier }
         },
         tx
       );
@@ -419,9 +418,15 @@ export async function payMerchant(params: MerchantPaymentParams): Promise<Transf
 export async function getWalletBalances(userId: string) {
   const wallet = await prisma.wallet.findUnique({
     where: { userId },
-    include: { balances: { include: { currency: true } } }
+    include: { balances: { include: { currency: true }, orderBy: { currencyCode: "asc" } } }
   });
   return wallet?.balances ?? [];
 }
 
-export { debitWallet, creditWallet, getOrCreateBalanceRow };
+export {
+  LedgerError,
+  ensureWallet,
+  getOrCreateBalanceRow,
+  debitAvailable as debitWallet,
+  creditAvailable as creditWallet
+};

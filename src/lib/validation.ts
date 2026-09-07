@@ -58,7 +58,11 @@ export const setPinSchema = z.object({
 });
 
 export const sendMoneySchema = z.object({
-  recipientAccountNumber: z.string().regex(/^SP\d+$/, "Invalid SawaPay account number"),
+  recipientAccountNumber: z
+    .string()
+    .trim()
+    .transform((value) => value.toUpperCase())
+    .pipe(z.string().regex(/^SP\d{6,}$/, "Invalid SawaPay account number")),
   amount: z.coerce.number().positive(),
   currencyCode,
   description: z.string().max(280).optional(),
@@ -67,7 +71,11 @@ export const sendMoneySchema = z.object({
 });
 
 export const payMerchantSchema = z.object({
-  merchantCode: z.string().regex(/^SPM\d+$/, "Invalid merchant code"),
+  merchantCode: z
+    .string()
+    .trim()
+    .transform((value) => value.toUpperCase())
+    .pipe(z.string().regex(/^SPM\d{5,}$/, "Invalid merchant code")),
   amount: z.coerce.number().positive(),
   currencyCode,
   description: z.string().max(280).optional(),

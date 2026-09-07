@@ -427,22 +427,26 @@ model Wallet {
   @@unique([userId])
 }
 
-// One row per (wallet, currency). `balance` is authoritative and is
-// only ever mutated inside a database transaction alongside matching
-// LedgerEntry rows — see src/lib/ledger.ts.
+// One row per (wallet, currency). This is the spendable-state projection:
+// balance = available, with separate pending and reserved buckets.
+// Accounting truth is JournalEntry + JournalLine; wallet projection and
+// legacy LedgerEntry history are updated atomically with journals.
 model WalletBalance {
   id           String   @id @default(cuid())
   walletId     String
   wallet       Wallet   @relation(fields: [walletId], references: [id], onDelete: Cascade)
   currencyCode String
   currency     Currency @relation(fields: [currencyCode], references: [code])
-  balance      Decimal  @default(0) @db.Decimal(24, 8)
-  updatedAt    DateTime @updatedAt
+  balance         Decimal  @default(0) @db.Decimal(24, 8) // available balance
+  pendingBalance  Decimal  @default(0) @db.Decimal(24, 8)
+  reservedBalance Decimal  @default(0) @db.Decimal(24, 8)
+  updatedAt       DateTime @updatedAt
 
   @@unique([walletId, currencyCode])
 }
 
-// Immutable double-entry ledger. Rows are never updated or deleted.
+// Legacy wallet-balance movement projection. New accounting truth is
+// JournalEntry + JournalLine; this remains append-only for balance history.
 model LedgerEntry {
   id            String          @id @default(cuid())
   transactionId String
@@ -527,8 +531,9 @@ model Transaction {
   currency          Currency          @relation(fields: [currencyCode], references: [code])
   amount            Decimal           @db.Decimal(24, 8)
   feeAmount         Decimal           @default(0) @db.Decimal(24, 8)
-  exchangeRateUsed  Decimal?          @db.Decimal(24, 8)
-  description       String?
+  exchangeRateUsed    Decimal?          @db.Decimal(24, 8)
+  usdEquivalentAmount Decimal?          @db.Decimal(24, 8)
+  description         String?
 
   senderUserId      String?
   recipientUserId   String?
