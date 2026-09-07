@@ -94,7 +94,7 @@ export const depositSchema = z.object({
   payerMsisdnOrAccount: z.string().optional()
 });
 
-export const withdrawalSchema = z.object({
+const withdrawalBaseSchema = z.object({
   amount: z.coerce.number().positive(),
   currencyCode,
   channel: z.enum(["mobile_money_vendor", "bank", "agent"]),
@@ -104,7 +104,12 @@ export const withdrawalSchema = z.object({
   bankName: z.string().trim().min(2).max(160).optional(),
   bankCode: z.string().trim().max(40).optional(),
   pin: z.string().regex(/^\d{4}$/)
-}).superRefine((data, ctx) => {
+});
+
+function validateBankWithdrawal(
+  data: z.infer<typeof withdrawalBaseSchema>,
+  ctx: z.RefinementCtx
+) {
   if (data.channel === "bank") {
     if (!data.beneficiaryName) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["beneficiaryName"], message: "Beneficiary name is required for bank withdrawal." });
@@ -113,7 +118,15 @@ export const withdrawalSchema = z.object({
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["bankName"], message: "Bank name is required for bank withdrawal." });
     }
   }
-});
+}
+
+export const withdrawalSchema = withdrawalBaseSchema.superRefine(validateBankWithdrawal);
+
+export const apiWithdrawalSchema = withdrawalBaseSchema
+  .omit({ pin: true })
+  .superRefine((data, ctx) =>
+    validateBankWithdrawal({ ...data, pin: "0000" }, ctx)
+  );
 
 export const kycPersonalSchema = z.object({
   dateOfBirth: z.string().refine((value) => !Number.isNaN(Date.parse(value)), "Enter a valid date of birth"),
