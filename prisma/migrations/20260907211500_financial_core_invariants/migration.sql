@@ -167,7 +167,7 @@ $$;
 
 CREATE CONSTRAINT TRIGGER "JournalEntry_balanced_when_posted"
 AFTER INSERT OR UPDATE OF "status" ON "JournalEntry"
-DEFERRABLE INITIALLY DEFERRED
+DEFERRABLE INITIALLY IMMEDIATE
 FOR EACH ROW
 EXECUTE FUNCTION "sawapay_validate_posted_journal"();
 
