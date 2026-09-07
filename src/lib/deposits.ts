@@ -101,6 +101,18 @@ export async function initiateDeposit(params: InitiateDepositParams) {
         data: { transactionId: transaction.id }
       });
 
+      if (routeSelection) {
+        await tx.providerMovement.create({
+          data: {
+            transactionId: transaction.id,
+            providerKey: routeSelection.ranked.route.providerConfig.key,
+            flow: "COLLECTION",
+            requestReference: reference,
+            status: "PENDING"
+          }
+        });
+      }
+
       const deposit = await tx.deposit.create({
         data: {
           transactionId: transaction.id,
@@ -146,6 +158,15 @@ export async function initiateDeposit(params: InitiateDepositParams) {
           data: {
             providerReference: result.providerReference,
             providerKind: routeSelection.ranked.route.providerConfig.kind
+          }
+        });
+        await tx.providerMovement.update({
+          where: { transactionId: created.transaction.id },
+          data: {
+            providerReference: result.providerReference,
+            providerStatus: "PENDING",
+            status: "PENDING",
+            rawResponse: result.raw ? JSON.parse(JSON.stringify(result.raw)) : undefined
           }
         });
       });
@@ -197,6 +218,10 @@ export async function failPendingDeposit(transactionId: string, reason: string) 
       await tx.deposit.update({
         where: { transactionId },
         data: { status: "FAILED" }
+      });
+      await tx.providerMovement.updateMany({
+        where: { transactionId },
+        data: { status: "FAILED", providerStatus: "FAILED" }
       });
       const updated = await tx.transaction.update({
         where: { id: transactionId },
@@ -278,6 +303,15 @@ export async function confirmDeposit(
       await tx.deposit.update({
         where: { transactionId: transaction.id },
         data: { status: "COMPLETED", providerReference }
+      });
+      await tx.providerMovement.updateMany({
+        where: { transactionId: transaction.id },
+        data: {
+          status: "COMPLETED",
+          providerStatus: "SUCCESSFUL",
+          providerReference: providerReference ?? transaction.providerReference,
+          lastPolledAt: new Date()
+        }
       });
 
       await writeAuditLog(
