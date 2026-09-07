@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
 import { verifyApiKey } from "@/lib/apiKeys";
+import { consumeRateLimit } from "@/lib/security/rateLimit";
+import { getServerEnv } from "@/lib/config/env";
 
 export interface ApiAuthContext {
   applicationId: string;
@@ -28,6 +30,20 @@ export async function authenticateApiRequest(req: NextRequest): Promise<ApiAuthC
   const record = await verifyApiKey(key);
   if (!record) {
     throw new ApiAuthError(401, "INVALID_API_KEY", "The provided API key is invalid or has been revoked");
+  }
+
+  const rate = await consumeRateLimit({
+    scope: "api.application",
+    key: record.applicationId,
+    limit: getServerEnv().API_RATE_LIMIT_PER_MINUTE,
+    windowSeconds: 60
+  });
+  if (!rate.allowed) {
+    throw new ApiAuthError(
+      429,
+      "RATE_LIMITED",
+      "API request limit exceeded. Retry after " + rate.retryAfterSeconds + " seconds."
+    );
   }
 
   return {

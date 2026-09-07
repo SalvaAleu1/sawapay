@@ -28,6 +28,7 @@ import { decryptSecret } from "@/lib/security/secretBox";
 import { verifyTotp } from "@/lib/security/totp";
 import { refreshUserActivation } from "@/lib/onboarding/activation";
 import { getServerEnv } from "@/lib/config/env";
+import { consumeRateLimit } from "@/lib/security/rateLimit";
 
 export interface FormState {
   error?: string;
@@ -67,6 +68,15 @@ function safeNextPath(value: FormDataEntryValue | null) {
   return path;
 }
 
+function requestRateKey(extra?: string) {
+  const meta = requestMeta();
+  return [meta.ipAddress ?? "unknown-ip", meta.userAgent?.slice(0, 120) ?? "unknown-agent", extra ?? ""].join("|");
+}
+
+async function authRateAllowed(scope: string, key: string, limit: number, windowSeconds: number) {
+  return consumeRateLimit({ scope, key, limit, windowSeconds });
+}
+
 export async function registerAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const parsed = registerSchema.safeParse({
     fullName: formData.get("fullName"),
@@ -78,6 +88,11 @@ export async function registerAction(_prev: FormState, formData: FormData): Prom
     businessName: formData.get("businessName") || undefined
   });
   if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid input" };
+
+  const registrationRate = await authRateAllowed("auth.register", requestRateKey(), 5, 3600);
+  if (!registrationRate.allowed) {
+    return { error: "Too many account creation attempts. Please try again later." };
+  }
 
   const data = parsed.data;
   const duplicate = await prisma.user.findFirst({
@@ -134,6 +149,16 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
   const parsed = loginSchema.safeParse({ email: formData.get("email"), password: formData.get("password") });
   if (!parsed.success) return { error: "Enter a valid email and password." };
 
+  const loginRate = await authRateAllowed(
+    "auth.login",
+    requestRateKey(parsed.data.email),
+    10,
+    15 * 60
+  );
+  if (!loginRate.allowed) {
+    return { error: "Too many sign-in attempts. Please try again later." };
+  }
+
   const user = await prisma.user.findUnique({ where: { email: parsed.data.email } });
   if (!user) return { error: "Incorrect email or password." };
   if (user.loginLockedUntil && user.loginLockedUntil > new Date()) {
@@ -184,6 +209,10 @@ export async function mfaLoginAction(_prev: FormState, formData: FormData): Prom
 
   const userId = await getMfaChallengeUserId();
   if (!userId) return { error: "Your verification challenge expired. Sign in again." };
+  const mfaRate = await authRateAllowed("auth.mfa", requestRateKey(userId), 10, 15 * 60);
+  if (!mfaRate.allowed) {
+    return { error: "Too many verification attempts. Please sign in again later." };
+  }
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user?.twoFactorEnabled || !user.twoFactorSecret) return { error: "Two-factor authentication is not configured." };
 
@@ -203,6 +232,18 @@ export async function mfaLoginAction(_prev: FormState, formData: FormData): Prom
 export async function forgotPasswordAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const parsed = forgotPasswordSchema.safeParse({ email: formData.get("email") });
   if (!parsed.success) return { error: "Enter a valid email address." };
+
+  const resetRate = await authRateAllowed(
+    "auth.password_reset_request",
+    requestRateKey(parsed.data.email),
+    5,
+    15 * 60
+  );
+  if (!resetRate.allowed) {
+    return {
+      success: "If an account exists for that email, a password-reset instruction has been created."
+    };
+  }
 
   const user = await prisma.user.findUnique({ where: { email: parsed.data.email } });
   let debugUrl: string | undefined;

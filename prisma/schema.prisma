@@ -1333,3 +1333,19 @@ model IdempotencyRecord {
 
   @@unique([key, endpoint, applicationId])
 }
+
+// Privacy-preserving fixed-window buckets. keyHash is an HMAC of the
+// raw identity (IP/email/application), so rate-limiting does not persist it.
+model RateLimitBucket {
+  id          String   @id @default(cuid())
+  scope       String
+  keyHash     String
+  windowStart DateTime
+  count       Int      @default(0)
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([scope, keyHash, windowStart])
+  @@index([expiresAt])
+}
