@@ -20,6 +20,7 @@ import {
   selectPaymentRoute
 } from "@/lib/routing/router";
 import { writeAuditLog } from "@/lib/audit";
+import { createBankFundingInstruction } from "@/lib/bank/instructions";
 
 export interface InitiateDepositParams {
   userId: string;
@@ -113,6 +114,23 @@ export async function initiateDeposit(params: InitiateDepositParams) {
         });
       }
 
+      const bankInstruction =
+        params.channel === "bank"
+          ? await createBankFundingInstruction(tx, {
+              transactionId: transaction.id,
+              amount,
+              currencyCode: params.currencyCode,
+              countryCode:
+                currentUser.countryCode ??
+                (() => {
+                  throw new LedgerError(
+                    "COUNTRY_DATA_REQUIRED",
+                    "Verified country information is required for bank funding."
+                  );
+                })()
+            })
+          : null;
+
       const deposit = await tx.deposit.create({
         data: {
           transactionId: transaction.id,
@@ -129,7 +147,7 @@ export async function initiateDeposit(params: InitiateDepositParams) {
         amount
       });
 
-      return { transaction, deposit };
+      return { transaction, deposit, bankInstruction };
     },
     { isolationLevel: "Serializable" }
   );
@@ -183,7 +201,13 @@ export async function initiateDeposit(params: InitiateDepositParams) {
   return {
     transactionId: created.transaction.id,
     reference,
-    status: "PENDING" as const
+    status: "PENDING" as const,
+    bankInstructions: created.bankInstruction
+      ? {
+          ...created.bankInstruction,
+          expiresAt: created.bankInstruction.expiresAt.toISOString()
+        }
+      : null
   };
 }
 
@@ -222,6 +246,10 @@ export async function failPendingDeposit(transactionId: string, reason: string) 
       await tx.providerMovement.updateMany({
         where: { transactionId },
         data: { status: "FAILED", providerStatus: "FAILED" }
+      });
+      await tx.bankFundingInstruction.updateMany({
+        where: { transactionId, status: { in: ["PENDING", "MATCHED"] } },
+        data: { status: "CANCELLED" }
       });
       const updated = await tx.transaction.update({
         where: { id: transactionId },
@@ -312,6 +340,10 @@ export async function confirmDeposit(
           providerReference: providerReference ?? transaction.providerReference,
           lastPolledAt: new Date()
         }
+      });
+      await tx.bankFundingInstruction.updateMany({
+        where: { transactionId: transaction.id, status: { in: ["PENDING", "MATCHED"] } },
+        data: { status: "SETTLED", matchedAt: new Date() }
       });
 
       await writeAuditLog(
