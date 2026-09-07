@@ -46,7 +46,13 @@ function requestMeta() {
 async function recordSecurityEvent(userId: string, eventType: string, metadata?: Record<string, unknown>) {
   const meta = requestMeta();
   await prisma.securityEvent.create({
-    data: { userId, eventType, ipAddress: meta.ipAddress, userAgent: meta.userAgent, metadata: metadata ?? undefined }
+    data: {
+      userId,
+      eventType,
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      metadata: metadata ? JSON.parse(JSON.stringify(metadata)) : undefined
+    }
   });
 }
 
