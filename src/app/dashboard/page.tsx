@@ -76,7 +76,29 @@ export default async function DashboardPage() {
         </div>
 
         <div className="space-y-4">
-          <div className="card p-5"><div className="flex items-center justify-between"><h2 className="font-semibold text-ink-900">Your balances</h2><Link href="/dashboard/exchange" className="text-xs font-semibold text-brand-700">Exchange</Link></div><div className="mt-4 space-y-3">{balances.map((b) => <div key={b.id} className="flex justify-between"><span className="text-sm text-ink-800/60">{b.currencyCode}</span><span className="text-sm font-semibold text-ink-900">{formatAmount(b.balance.toString(), b.currencyCode)}</span></div>)}{balances.length === 0 && <p className="text-sm text-ink-800/50">No funded balances.</p>}</div></div>
+          <div className="card p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="font-semibold text-ink-900">Your balances</h2>
+              <Link href="/dashboard/exchange" className="text-xs font-semibold text-brand-700">Exchange</Link>
+            </div>
+            <div className="mt-4 space-y-4">
+              {balances.map((b) => (
+                <div key={b.id} className="border-b border-sand-100 pb-3 last:border-0 last:pb-0">
+                  <div className="flex justify-between">
+                    <span className="text-sm font-medium text-ink-800">{b.currencyCode}</span>
+                    <span className="text-sm font-semibold text-ink-900">{formatAmount(b.balance.toString(), b.currencyCode)}</span>
+                  </div>
+                  {(b.pendingBalance.gt(0) || b.reservedBalance.gt(0)) && (
+                    <div className="mt-1 flex justify-between text-xs text-ink-800/45">
+                      <span>{b.pendingBalance.gt(0) ? `Pending ${formatAmount(b.pendingBalance.toString(), b.currencyCode)}` : ""}</span>
+                      <span>{b.reservedBalance.gt(0) ? `Reserved ${formatAmount(b.reservedBalance.toString(), b.currencyCode)}` : ""}</span>
+                    </div>
+                  )}
+                </div>
+              ))}
+              {balances.length === 0 && <p className="text-sm text-ink-800/50">No funded balances.</p>}
+            </div>
+          </div>
           <div className="card p-5"><h2 className="font-semibold text-ink-900">Security</h2><p className="mt-1 text-sm text-ink-800/60">Keep your account protected.</p><div className="mt-4 flex items-center justify-between"><span className="text-sm">Two-factor authentication</span><span className="text-xs font-semibold">{profile.twoFactorEnabled ? "Enabled" : "Not enabled"}</span></div><Link href="/dashboard/settings" className="mt-4 inline-block text-sm font-semibold text-brand-700">Security settings →</Link></div>
         </div>
       </section>
