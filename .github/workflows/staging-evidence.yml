@@ -1,0 +1,31 @@
+name: SawaPay Staging Evidence
+on:
+  workflow_dispatch:
+
+jobs:
+  staging-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Require staging target
+        env:
+          STAGING_URL: ${{ secrets.STAGING_URL }}
+        run: |
+          if [ -z "$STAGING_URL" ]; then
+            echo "STAGING_URL repository secret is required."
+            exit 1
+          fi
+      - name: Security smoke
+        env:
+          SECURITY_TARGET_URL: ${{ secrets.STAGING_URL }}
+        run: npm run security:smoke
+      - name: Load smoke
+        env:
+          LOAD_TARGET_URL: ${{ secrets.STAGING_URL }}
+        run: npm run load:smoke
