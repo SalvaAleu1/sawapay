@@ -173,7 +173,19 @@ export async function releaseReserved(
   });
 }
 
-export async function movePendingToAvailable(
+export async function increasePending(
+  tx: FinancialTx,
+  args: { walletId: string; currencyCode: string; amount: Decimal | string | number }
+) {
+  const amount = positiveMoney(args.amount, args.currencyCode);
+  const row = await lockBalance(tx, args.walletId, args.currencyCode);
+  return tx.walletBalance.update({
+    where: { id: row.id },
+    data: { pendingBalance: row.pendingBalance.add(amount) }
+  });
+}
+
+export async function decreasePending(
   tx: FinancialTx,
   args: { walletId: string; currencyCode: string; amount: Decimal | string | number }
 ) {
@@ -182,12 +194,44 @@ export async function movePendingToAvailable(
   if (row.pendingBalance.lt(amount)) {
     throw new LedgerError("INSUFFICIENT_PENDING_BALANCE", "Insufficient pending balance.");
   }
-
   return tx.walletBalance.update({
     where: { id: row.id },
+    data: { pendingBalance: row.pendingBalance.sub(amount) }
+  });
+}
+
+export async function settlePendingCredit(
+  tx: FinancialTx,
+  args: {
+    walletId: string;
+    currencyCode: string;
+    amount: Decimal | string | number;
+    transactionId: string;
+  }
+) {
+  const amount = positiveMoney(args.amount, args.currencyCode);
+  const row = await lockBalance(tx, args.walletId, args.currencyCode);
+  if (row.pendingBalance.lt(amount)) {
+    throw new LedgerError("INSUFFICIENT_PENDING_BALANCE", "Pending deposit balance is inconsistent.");
+  }
+
+  const next = row.balance.add(amount);
+  await tx.walletBalance.update({
+    where: { id: row.id },
     data: {
-      balance: row.balance.add(amount),
+      balance: next,
       pendingBalance: row.pendingBalance.sub(amount)
     }
   });
+  await tx.ledgerEntry.create({
+    data: {
+      transactionId: args.transactionId,
+      walletId: args.walletId,
+      currencyCode: args.currencyCode,
+      direction: "CREDIT",
+      amount,
+      balanceAfter: next
+    }
+  });
+  return next;
 }
