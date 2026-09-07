@@ -11,6 +11,7 @@ const navItems = [
   { href: "/admin/pricing", label: "Pricing" },
   { href: "/admin/risk", label: "Risk & Fraud" },
   { href: "/admin/routes", label: "Payment Routes" },
+  { href: "/admin/settlements", label: "Bank Settlement" },
   { href: "/admin/audit-log", label: "Audit Log" }
 ];
 
