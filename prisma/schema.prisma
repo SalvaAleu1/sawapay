@@ -91,6 +91,7 @@ enum TransactionType {
   WITHDRAWAL
   FEE
   EXCHANGE
+  REFUND
   REVERSAL
   ADJUSTMENT
 }
@@ -179,6 +180,7 @@ enum PricingOperation {
   WITHDRAWAL
   CARD_PAYMENT
   PAYOUT
+  REFUND
 }
 
 enum PricingChargeMode {
@@ -340,6 +342,7 @@ model BusinessAccount {
   representatives  BusinessRepresentative[]
   kybSubmissions   KybSubmission[]
   complianceCases  ComplianceCase[]
+  refunds          Refund[]
 
   @@index([merchantCode])
   @@index([kybStatus])
@@ -653,6 +656,9 @@ model Transaction {
   riskDecisions   RiskDecision[]
   routingDecisions RoutingDecision[]
   exchangeExecution ExchangeExecution?
+  paymentLinkPayment PaymentLinkPayment?
+  refund Refund? @relation("RefundTransaction")
+  refundsAsOriginal Refund[] @relation("OriginalPaymentRefunds")
 
   @@index([senderUserId, createdAt])
   @@index([recipientUserId, createdAt])
@@ -1252,6 +1258,39 @@ model PaymentLink {
   isActive          Boolean  @default(true)
   expiresAt         DateTime?
   createdAt         DateTime @default(now())
+
+  payments PaymentLinkPayment[]
+}
+
+model PaymentLinkPayment {
+  id            String      @id @default(cuid())
+  paymentLinkId String
+  paymentLink   PaymentLink @relation(fields: [paymentLinkId], references: [id], onDelete: Cascade)
+  transactionId String      @unique
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  payerUserId   String
+  createdAt     DateTime    @default(now())
+
+  @@index([paymentLinkId, createdAt])
+  @@index([payerUserId, createdAt])
+}
+
+model Refund {
+  id                    String          @id @default(cuid())
+  refundTransactionId   String          @unique
+  refundTransaction     Transaction     @relation("RefundTransaction", fields: [refundTransactionId], references: [id], onDelete: Cascade)
+  originalTransactionId String
+  originalTransaction   Transaction     @relation("OriginalPaymentRefunds", fields: [originalTransactionId], references: [id], onDelete: Restrict)
+  businessAccountId     String
+  businessAccount       BusinessAccount @relation(fields: [businessAccountId], references: [id], onDelete: Restrict)
+  payerUserId           String
+  amount                Decimal         @db.Decimal(24, 8)
+  reason                String?
+  createdAt             DateTime        @default(now())
+
+  @@index([originalTransactionId, createdAt])
+  @@index([businessAccountId, createdAt])
+  @@index([payerUserId, createdAt])
 }
 
 model CheckoutSession {

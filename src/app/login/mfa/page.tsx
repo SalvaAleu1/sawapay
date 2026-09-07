@@ -1,18 +1,17 @@
 "use client";
-
 import { useFormState, useFormStatus } from "react-dom";
 import Link from "next/link";
 import { mfaLoginAction, type FormState } from "@/app/actions/auth";
 
 const initialState: FormState = {};
-
 function Submit() {
   const { pending } = useFormStatus();
   return <button type="submit" disabled={pending} className="btn-primary w-full disabled:opacity-60">{pending ? "Verifying..." : "Verify"}</button>;
 }
 
-export default function MfaLoginPage() {
+export default function MfaLoginPage({ searchParams }: { searchParams: { next?: string } }) {
   const [state, action] = useFormState(mfaLoginAction, initialState);
+  const next = typeof searchParams.next === "string" ? searchParams.next : "";
   return (
     <div className="min-h-screen bg-sand-50 flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-md card p-8">
@@ -20,11 +19,12 @@ export default function MfaLoginPage() {
         <h1 className="mt-4 text-2xl font-bold text-ink-900">Two-factor verification</h1>
         <p className="mt-1 text-sm text-ink-800/60">Enter the current 6-digit code from your authenticator app.</p>
         <form action={action} className="mt-6 space-y-4">
+          <input type="hidden" name="next" value={next} />
           <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required className="w-full rounded-lg border border-sand-100 px-3 py-3 text-center text-xl tracking-[0.4em]" />
           {state.error && <p className="text-sm text-red-600">{state.error}</p>}
           <Submit />
         </form>
-        <Link href="/login" className="mt-5 inline-block text-sm text-brand-700">Back to sign in</Link>
+        <Link href={next ? "/login?next=" + encodeURIComponent(next) : "/login"} className="mt-5 inline-block text-sm text-brand-700">Back to sign in</Link>
       </div>
     </div>
   );
