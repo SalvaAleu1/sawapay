@@ -22,7 +22,12 @@
     "test:pricing-risk-routing": "node --conditions=react-server --import tsx scripts/verify-pricing-risk-routing.ts",
     "test:money-rails": "node --conditions=react-server --import tsx scripts/verify-money-rails.ts",
     "test:fx-notifications-compliance": "node --conditions=react-server --import tsx scripts/verify-fx-notifications-compliance.ts",
-    "test:merchant-tools-refunds": "node --conditions=react-server --import tsx scripts/verify-merchant-tools-refunds.ts"
+    "test:merchant-tools-refunds": "node --conditions=react-server --import tsx scripts/verify-merchant-tools-refunds.ts",
+    "test:production-readiness": "node --conditions=react-server --import tsx scripts/verify-production-readiness.ts",
+    "ops:readiness": "node --conditions=react-server --import tsx scripts/check-production-readiness.ts",
+    "ops:integrity": "node --conditions=react-server --import tsx scripts/audit-financial-integrity.ts",
+    "db:backup": "node scripts/backup-database.mjs",
+    "db:restore": "node scripts/restore-database.mjs"
   },
   "dependencies": {
     "@prisma/client": "5.19.1",
