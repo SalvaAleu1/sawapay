@@ -132,6 +132,9 @@ export async function withdrawAction(_prev: FormState, formData: FormData): Prom
     channel: formData.get("channel"),
     destinationDetail: formData.get("destinationDetail"),
     providerKey: formData.get("providerKey") || undefined,
+    beneficiaryName: formData.get("beneficiaryName") || undefined,
+    bankName: formData.get("bankName") || undefined,
+    bankCode: formData.get("bankCode") || undefined,
     pin: formData.get("pin")
   });
   if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid input" };
