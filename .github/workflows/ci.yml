@@ -43,5 +43,6 @@ jobs:
       - run: npm run test:pricing-risk-routing
       - run: npm run test:money-rails
       - run: npm run test:fx-notifications-compliance
+      - run: npm run test:merchant-tools-refunds
       - run: npm run typecheck
       - run: npm run build

@@ -60,6 +60,13 @@ function appUrl(path: string) {
   return new URL(path, getServerEnv().APP_URL).toString();
 }
 
+function safeNextPath(value: FormDataEntryValue | null) {
+  if (typeof value !== "string") return null;
+  const path = value.trim();
+  if (!path.startsWith("/") || path.startsWith("//") || path.length > 512) return null;
+  return path;
+}
+
 export async function registerAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const parsed = registerSchema.safeParse({
     fullName: formData.get("fullName"),
@@ -123,6 +130,7 @@ export async function registerAction(_prev: FormState, formData: FormData): Prom
 }
 
 export async function loginAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const next = safeNextPath(formData.get("next"));
   const parsed = loginSchema.safeParse({ email: formData.get("email"), password: formData.get("password") });
   if (!parsed.success) return { error: "Enter a valid email and password." };
 
@@ -159,17 +167,18 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
 
   if (user.twoFactorEnabled) {
     await createMfaChallenge(user.id);
-    redirect("/login/mfa");
+    redirect(next ? "/login/mfa?next=" + encodeURIComponent(next) : "/login/mfa");
   }
 
   await createUserSession(user.id);
   await recordSecurityEvent(user.id, "login.success");
   await writeAuditLog({ actorType: "user", actorId: user.id, action: "login.success" });
   const business = await prisma.businessAccount.findUnique({ where: { userId: user.id } });
-  redirect(business ? "/business/dashboard" : "/dashboard");
+  redirect(next ?? (business ? "/business/dashboard" : "/dashboard"));
 }
 
 export async function mfaLoginAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const next = safeNextPath(formData.get("next"));
   const parsed = mfaCodeSchema.safeParse({ code: formData.get("code") });
   if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid code." };
 
@@ -188,7 +197,7 @@ export async function mfaLoginAction(_prev: FormState, formData: FormData): Prom
   await createUserSession(user.id);
   await recordSecurityEvent(user.id, "mfa.success");
   const business = await prisma.businessAccount.findUnique({ where: { userId: user.id } });
-  redirect(business ? "/business/dashboard" : "/dashboard");
+  redirect(next ?? (business ? "/business/dashboard" : "/dashboard"));
 }
 
 export async function forgotPasswordAction(_prev: FormState, formData: FormData): Promise<FormState> {

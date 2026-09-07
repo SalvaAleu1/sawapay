@@ -192,10 +192,37 @@ export const kycReviewSchema = z.object({
 });
 
 export const paymentLinkSchema = z.object({
-  title: z.string().min(2).max(120),
+  title: z.string().trim().min(2).max(120),
   amount: z.coerce.number().positive(),
   currencyCode,
-  description: z.string().max(280).optional()
+  description: z.string().trim().max(280).optional(),
+  expiresAt: z.string().optional().refine(
+    (value) => !value || !Number.isNaN(Date.parse(value)),
+    "Enter a valid expiry date."
+  )
+});
+
+export const paymentAttemptSchema = z.object({
+  attemptId: z.string().uuid("Invalid payment attempt."),
+  pin: z.string().regex(/^\d{4}$/, "Enter your 4-digit transaction PIN.")
+});
+
+export const merchantQrPaymentSchema = paymentAttemptSchema.extend({
+  merchantCode: z.string().trim().transform((value) => value.toUpperCase())
+    .pipe(z.string().regex(/^SPM\d{5,}$/, "Invalid merchant code.")),
+  amount: z.coerce.number().positive(),
+  currencyCode
+});
+
+export const refundRequestSchema = z.object({
+  originalTransactionId: z.string().min(1),
+  amount: z.coerce.number().positive(),
+  reason: z.string().trim().max(280).optional()
+});
+
+export const refundFormSchema = refundRequestSchema.extend({
+  attemptId: z.string().uuid("Invalid refund attempt."),
+  pin: z.string().regex(/^\d{4}$/, "Enter your 4-digit transaction PIN.")
 });
 
 
@@ -203,7 +230,7 @@ export const pricingRuleCreateSchema = z.object({
   name: z.string().trim().min(2).max(120),
   operation: z.enum([
     "STANDARD_TRANSFER","CROSS_BORDER_TRANSFER","MERCHANT_PAYMENT",
-    "DEPOSIT","WITHDRAWAL","CARD_PAYMENT","PAYOUT"
+    "DEPOSIT","WITHDRAWAL","CARD_PAYMENT","PAYOUT","REFUND"
   ]),
   providerKey: z.string().trim().max(80).optional(),
   currencyCode: z.string().trim().max(8).optional(),
@@ -231,7 +258,7 @@ export const riskRuleCreateSchema = z.object({
   operation: z.union([
     z.enum([
       "STANDARD_TRANSFER","CROSS_BORDER_TRANSFER","MERCHANT_PAYMENT",
-      "DEPOSIT","WITHDRAWAL","CARD_PAYMENT","PAYOUT"
+      "DEPOSIT","WITHDRAWAL","CARD_PAYMENT","PAYOUT","REFUND"
     ]),
     z.literal("")
   ]).optional(),
