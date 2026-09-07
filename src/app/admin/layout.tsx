@@ -5,6 +5,7 @@ import { adminLogoutAction } from "@/app/actions/admin";
 const navItems = [
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/kyc", label: "KYC Review" },
+  { href: "/admin/kyb", label: "KYB Review" },
   { href: "/admin/users", label: "Users" },
   { href: "/admin/exchange-rates", label: "Exchange Rates" },
   { href: "/admin/audit-log", label: "Audit Log" }

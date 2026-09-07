@@ -6,16 +6,50 @@ const currencyCode = z.enum(
 );
 
 export const registerSchema = z.object({
-  fullName: z.string().min(2).max(120),
-  email: z.string().email(),
-  phone: z.string().min(7).max(20).optional(),
+  fullName: z.string().trim().min(2).max(120),
+  email: z.string().trim().email().transform((value) => value.toLowerCase()),
+  phone: z.string().trim().min(7).max(20).optional(),
   password: z.string().min(10).max(200),
-  accountType: z.enum(["PERSONAL", "BUSINESS"])
+  accountType: z.enum(["PERSONAL", "BUSINESS"]),
+  countryCode: z.string().trim().regex(/^[A-Z]{2}$/, "Choose a valid country"),
+  businessName: z.string().trim().min(2).max(160).optional()
+}).superRefine((data, ctx) => {
+  if (data.accountType === "BUSINESS" && !data.businessName) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["businessName"], message: "Business name is required." });
+  }
 });
 
 export const loginSchema = z.object({
-  email: z.string().email(),
+  email: z.string().trim().email().transform((value) => value.toLowerCase()),
   password: z.string().min(1)
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().email().transform((value) => value.toLowerCase())
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().min(20),
+  password: z.string().min(10).max(200)
+});
+
+export const authTokenSchema = z.object({ token: z.string().min(20) });
+
+export const mfaCodeSchema = z.object({
+  code: z.string().regex(/^\d{6}$/, "Enter the 6-digit authenticator code")
+});
+
+export const mfaSetupSchema = z.object({
+  currentPassword: z.string().min(1)
+});
+
+export const mfaConfirmSchema = z.object({
+  code: z.string().regex(/^\d{6}$/)
+});
+
+export const mfaDisableSchema = z.object({
+  currentPassword: z.string().min(1),
+  code: z.string().regex(/^\d{6}$/)
 });
 
 export const setPinSchema = z.object({
@@ -58,18 +92,35 @@ export const withdrawalSchema = z.object({
 });
 
 export const kycPersonalSchema = z.object({
-  dateOfBirth: z.string(),
-  nationality: z.string().min(2),
-  idType: z.enum(["passport", "national_id"]),
-  idNumber: z.string().min(3),
-  addressLine: z.string().min(3)
+  dateOfBirth: z.string().refine((value) => !Number.isNaN(Date.parse(value)), "Enter a valid date of birth"),
+  nationality: z.string().trim().min(2),
+  idType: z.enum(["passport", "national_id", "drivers_license", "resident_card"]),
+  idNumber: z.string().trim().min(3).max(80),
+  addressLine: z.string().trim().min(3).max(240)
 });
 
 export const kybBusinessSchema = z.object({
-  legalBusinessName: z.string().min(2),
-  tradingName: z.string().optional(),
-  registrationNumber: z.string().min(2),
-  businessAddress: z.string().min(3)
+  legalBusinessName: z.string().trim().min(2).max(160),
+  tradingName: z.string().trim().max(160).optional(),
+  registrationNumber: z.string().trim().min(2).max(100),
+  registrationCountry: z.string().trim().regex(/^[A-Z]{2}$/),
+  businessAddress: z.string().trim().min(3).max(240),
+  businessType: z.string().trim().min(2).max(80),
+  industry: z.string().trim().min(2).max(120),
+  website: z.union([z.string().trim().url(), z.literal("")]).optional(),
+  representativeName: z.string().trim().min(2).max(120),
+  representativeRole: z.enum(["DIRECTOR", "BENEFICIAL_OWNER", "AUTHORIZED_SIGNATORY"]),
+  ownershipPercentage: z.union([z.coerce.number().min(0).max(100), z.nan()]).optional()
+});
+
+export const kybReviewSchema = z.object({
+  kybSubmissionId: z.string().min(1),
+  decision: z.enum(["APPROVED", "REJECTED", "REQUIRES_MORE_INFO"]),
+  notes: z.string().max(500).optional()
+});
+
+export const adminPinResetSchema = z.object({
+  userId: z.string().min(1)
 });
 
 export const createApplicationSchema = z.object({

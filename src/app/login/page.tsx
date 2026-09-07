@@ -27,15 +27,17 @@ export default function LoginPage() {
         <form action={formAction} className="mt-6 space-y-4">
           <div>
             <label className="text-sm font-medium text-ink-800">Email</label>
-            <input name="email" type="email" required className="mt-1 w-full rounded-lg border border-sand-100 px-3 py-2 text-sm" />
+            <input name="email" type="email" autoComplete="email" required className="mt-1 w-full rounded-lg border border-sand-100 px-3 py-2 text-sm" />
           </div>
           <div>
-            <label className="text-sm font-medium text-ink-800">Password</label>
-            <input name="password" type="password" required className="mt-1 w-full rounded-lg border border-sand-100 px-3 py-2 text-sm" />
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-medium text-ink-800">Password</label>
+              <Link href="/forgot-password" className="text-xs font-semibold text-brand-700">Forgot password?</Link>
+            </div>
+            <input name="password" type="password" autoComplete="current-password" required className="mt-1 w-full rounded-lg border border-sand-100 px-3 py-2 text-sm" />
           </div>
 
           {state.error && <p className="text-sm text-red-600">{state.error}</p>}
-
           <SubmitButton />
         </form>
 
@@ -43,7 +45,7 @@ export default function LoginPage() {
           New to SawaPay? <Link href="/register" className="font-semibold text-brand-700">Create an account</Link>
         </p>
         <p className="mt-2 text-xs text-ink-800/40">
-          Are you an administrator? <Link href="/admin/login" className="underline">Admin sign in</Link>
+          Administrator? <Link href="/admin/login" className="underline">Admin sign in</Link>
         </p>
       </div>
     </div>

@@ -41,6 +41,49 @@ enum KycStatus {
   SUSPENDED
 }
 
+enum VerificationProvider {
+  MANUAL
+  SMILE_ID
+  SUMSUB
+}
+
+enum RiskLevel {
+  UNKNOWN
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum AuthTokenPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum BusinessRepresentativeRole {
+  DIRECTOR
+  BENEFICIAL_OWNER
+  AUTHORIZED_SIGNATORY
+}
+
+enum ComplianceCaseType {
+  KYC
+  KYB
+  AML
+  SANCTIONS
+  PEP
+  FRAUD
+  ACCOUNT_REVIEW
+}
+
+enum ComplianceCaseStatus {
+  OPEN
+  UNDER_REVIEW
+  ACTION_REQUIRED
+  RESOLVED
+  CLOSED
+}
+
 enum TransactionType {
   TRANSFER
   MERCHANT_PAYMENT
@@ -147,6 +190,12 @@ model User {
   pinLockedUntil      DateTime?
   twoFactorEnabled    Boolean       @default(false)
   twoFactorSecret     String?
+  failedLoginAttempts Int           @default(0)
+  loginLockedUntil    DateTime?
+  lastLoginAt         DateTime?
+  passwordChangedAt  DateTime?
+  onboardingCompletedAt DateTime?
+  countryCode         String?
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
 
@@ -159,8 +208,11 @@ model User {
   supportTickets  SupportTicket[]
   developer       Developer?
   wallets         Wallet[]
+  authTokens      AuthToken[]
+  complianceCases ComplianceCase[]
 
   @@index([status])
+  @@index([countryCode])
 }
 
 model PersonalAccount {
@@ -178,19 +230,29 @@ model BusinessAccount {
   id                  String        @id @default(cuid())
   userId              String        @unique
   user                User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  merchantCode        String        @unique // e.g. SPM10001
+  merchantCode        String?       @unique // allocated only after KYB approval, e.g. SPM10001
   legalBusinessName   String
   tradingName         String?
   registrationNumber  String?
+  registrationCountry String?
   businessAddress     String?
+  businessType        String?
+  industry            String?
+  website             String?
+  incorporationDate   DateTime?
   kybStatus           KycStatus     @default(NOT_STARTED)
   createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
 
   merchantPayments MerchantPayment[]
   paymentLinks     PaymentLink[]
   checkoutSessions CheckoutSession[]
+  representatives  BusinessRepresentative[]
+  kybSubmissions   KybSubmission[]
+  complianceCases  ComplianceCase[]
 
   @@index([merchantCode])
+  @@index([kybStatus])
 }
 
 model KycSubmission {
@@ -198,6 +260,9 @@ model KycSubmission {
   userId         String
   user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   status         KycStatus @default(PENDING)
+  provider       VerificationProvider @default(MANUAL)
+  providerReference String?
+  riskLevel      RiskLevel @default(UNKNOWN)
   dateOfBirth    DateTime?
   nationality    String?
   idType         String?
@@ -219,9 +284,97 @@ model KycDocument {
   id              String        @id @default(cuid())
   kycSubmissionId String
   kycSubmission   KycSubmission @relation(fields: [kycSubmissionId], references: [id], onDelete: Cascade)
-  documentType    String // passport, national_id, business_registration, selfie, ...
-  storageKey      String // pointer into configured object storage — never store raw files in DB
+  documentType    String
+  storageKey      String
   uploadedAt      DateTime      @default(now())
+}
+
+model BusinessRepresentative {
+  id                  String                     @id @default(cuid())
+  businessAccountId   String
+  businessAccount     BusinessAccount            @relation(fields: [businessAccountId], references: [id], onDelete: Cascade)
+  fullName            String
+  role                BusinessRepresentativeRole
+  email               String?
+  phone               String?
+  ownershipPercentage Decimal?                   @db.Decimal(5, 2)
+  createdAt           DateTime                   @default(now())
+
+  @@index([businessAccountId, role])
+}
+
+model KybSubmission {
+  id                   String               @id @default(cuid())
+  businessAccountId    String
+  businessAccount      BusinessAccount      @relation(fields: [businessAccountId], references: [id], onDelete: Cascade)
+  status               KycStatus            @default(PENDING)
+  provider             VerificationProvider @default(MANUAL)
+  providerReference    String?
+  riskLevel            RiskLevel            @default(UNKNOWN)
+  legalBusinessName    String
+  registrationNumber   String
+  registrationCountry  String
+  businessAddress      String
+  reviewedByAdminId    String?
+  reviewedByAdmin      AdminUser?           @relation(fields: [reviewedByAdminId], references: [id])
+  reviewNotes          String?
+  submittedAt          DateTime             @default(now())
+  reviewedAt           DateTime?
+
+  documents KybDocument[]
+
+  @@index([businessAccountId])
+  @@index([status])
+  @@index([provider, providerReference])
+}
+
+model KybDocument {
+  id              String        @id @default(cuid())
+  kybSubmissionId String
+  kybSubmission   KybSubmission @relation(fields: [kybSubmissionId], references: [id], onDelete: Cascade)
+  documentType    String
+  storageKey      String
+  uploadedAt      DateTime      @default(now())
+}
+
+model AuthToken {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   AuthTokenPurpose
+  tokenHash String           @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, purpose, createdAt])
+  @@index([purpose, expiresAt])
+}
+
+model ComplianceCase {
+  id                String               @id @default(cuid())
+  userId            String?
+  user              User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  businessAccountId String?
+  businessAccount   BusinessAccount?     @relation(fields: [businessAccountId], references: [id], onDelete: SetNull)
+  caseType          ComplianceCaseType
+  status            ComplianceCaseStatus @default(OPEN)
+  riskLevel         RiskLevel            @default(UNKNOWN)
+  title             String
+  reason            String?
+  provider          VerificationProvider?
+  providerReference String?
+  assignedAdminId   String?
+  assignedAdmin     AdminUser?           @relation(fields: [assignedAdminId], references: [id])
+  metadata          Json?
+  resolvedAt        DateTime?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  @@index([status, createdAt])
+  @@index([caseType, riskLevel])
+  @@index([userId])
+  @@index([businessAccountId])
 }
 
 // ---------------------------------------------------------------
@@ -547,9 +700,11 @@ model AdminUser {
   isActive     Boolean   @default(true)
   createdAt    DateTime  @default(now())
 
-  kycReviews     KycSubmission[]
-  exchangeRates  ExchangeRate[]
-  auditLogs      AuditLog[]
+  kycReviews       KycSubmission[]
+  kybReviews       KybSubmission[]
+  complianceCases  ComplianceCase[]
+  exchangeRates    ExchangeRate[]
+  auditLogs        AuditLog[]
 }
 
 // Never editable or deletable at the application layer.
