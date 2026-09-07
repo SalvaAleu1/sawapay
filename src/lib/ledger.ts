@@ -97,7 +97,6 @@ export interface TransferParams {
   amount: Decimal | string | number;
   description?: string;
   idempotencyKey?: string;
-  isCrossBorder?: boolean; // compatibility hint only; verified country data wins
 }
 
 export interface TransferResult {
