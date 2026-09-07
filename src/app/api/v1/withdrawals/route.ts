@@ -26,6 +26,9 @@ export async function POST(req: NextRequest) {
           channel: parsed.channel,
           destinationDetail: parsed.destinationDetail,
           providerKey: parsed.providerKey,
+          beneficiaryName: parsed.beneficiaryName,
+          bankName: parsed.bankName,
+          bankCode: parsed.bankCode,
           idempotencyKey: idempotencyKey ?? undefined
         });
         return { status: 201, body: withdrawal };
