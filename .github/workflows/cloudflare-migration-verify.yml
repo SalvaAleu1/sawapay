@@ -5,6 +5,10 @@ on:
     branches:
       - cloudflare-workers-staging
 
+concurrency:
+  group: cloudflare-workers-migration-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   migrate:
     runs-on: ubuntu-latest
