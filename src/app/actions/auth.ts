@@ -37,8 +37,8 @@ export interface FormState {
   debugUrl?: string;
 }
 
-function requestMeta() {
-  const h = headers();
+async function requestMeta() {
+  const h = await headers();
   return {
     ipAddress: h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip") ?? undefined,
     userAgent: h.get("user-agent") ?? undefined
@@ -46,7 +46,7 @@ function requestMeta() {
 }
 
 async function recordSecurityEvent(userId: string, eventType: string, metadata?: Record<string, unknown>) {
-  const meta = requestMeta();
+  const meta = await requestMeta();
   await prisma.securityEvent.create({
     data: {
       userId,
@@ -69,8 +69,8 @@ function safeNextPath(value: FormDataEntryValue | null) {
   return path;
 }
 
-function requestRateKey(extra?: string) {
-  const meta = requestMeta();
+async function requestRateKey(extra?: string) {
+  const meta = await requestMeta();
   return [meta.ipAddress ?? "unknown-ip", meta.userAgent?.slice(0, 120) ?? "unknown-agent", extra ?? ""].join("|");
 }
 
@@ -114,7 +114,7 @@ export async function registerAction(_prev: FormState, formData: FormData): Prom
   });
   if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Check your registration details." };
 
-  const registrationRate = await authRateAllowed("auth.register", requestRateKey(), 5, 3600);
+  const registrationRate = await authRateAllowed("auth.register", await requestRateKey(), 5, 3600);
   if (!registrationRate.allowed) return { error: "Too many account creation attempts. Please try again later." };
 
   const data = parsed.data;
@@ -202,7 +202,7 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
 
   const loginRate = await authRateAllowed(
     "auth.login",
-    requestRateKey(parsed.data.email),
+    await requestRateKey(parsed.data.email),
     10,
     15 * 60
   );
@@ -259,7 +259,7 @@ export async function mfaLoginAction(_prev: FormState, formData: FormData): Prom
 
   const userId = await getMfaChallengeUserId();
   if (!userId) return { error: "Your verification challenge expired. Sign in again." };
-  const mfaRate = await authRateAllowed("auth.mfa", requestRateKey(userId), 10, 15 * 60);
+  const mfaRate = await authRateAllowed("auth.mfa", await requestRateKey(userId), 10, 15 * 60);
   if (!mfaRate.allowed) {
     return { error: "Too many verification attempts. Please sign in again later." };
   }
@@ -272,7 +272,7 @@ export async function mfaLoginAction(_prev: FormState, formData: FormData): Prom
     return { error: "Incorrect or expired authenticator code." };
   }
 
-  clearMfaChallenge();
+  await clearMfaChallenge();
   await createUserSession(user.id);
   await recordSecurityEvent(user.id, "mfa.success");
   redirect(next ?? (user.accountType === "BUSINESS" ? "/business/dashboard" : "/dashboard"));
