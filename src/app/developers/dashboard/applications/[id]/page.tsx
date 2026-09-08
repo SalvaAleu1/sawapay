@@ -4,10 +4,10 @@ import { prisma } from "@/lib/db";
 import ApiKeyPanel from "./ApiKeyPanel";
 import WebhookPanel from "./WebhookPanel";
 
-export default async function ApplicationDetailPage({ params }: { params: { id: string } }) {
-  const user = await requireCurrentUserOrRedirect();
+export default async function ApplicationDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const [{ id }, user] = await Promise.all([params, requireCurrentUserOrRedirect()]);
   const app = await prisma.application.findUnique({
-    where: { id: params.id },
+    where: { id },
     include: {
       developer: true,
       apiKeys: { orderBy: { createdAt: "desc" } },
