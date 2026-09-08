@@ -18,7 +18,7 @@ export default function PayMerchantPage() {
       <p className="mb-6 mt-2 text-sm leading-6 text-ink-800/55">Enter the merchant code and amount. SawaPay will show the applicable transaction details before confirmation.</p>
       <form action={formAction} className="card space-y-4 p-6">
         <div><label className="text-sm font-semibold text-ink-800">Merchant code</label><input name="merchantCode" required className={field + " font-mono"} /></div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <div><label className="text-sm font-semibold text-ink-800">Amount</label><input name="amount" type="number" step="0.01" min="0.01" required className={field} /></div>
           <div><label className="text-sm font-semibold text-ink-800">Currency</label><select name="currencyCode" className={field}>{SUPPORTED_CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}</select></div>
         </div>

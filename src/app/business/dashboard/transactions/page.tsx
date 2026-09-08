@@ -18,7 +18,7 @@ export default async function BusinessTransactionsPage() {
   return (
     <div>
       <h1 className="text-xl font-bold text-ink-900 mb-1">Transactions</h1>
-      <p className="text-sm text-ink-800/60 mb-6">Customer payments, refund history, and remaining refundable principal.</p>
+      <p className="text-sm text-ink-800/60 mb-6">Customer payments and refund activity.</p>
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -69,9 +69,7 @@ export default async function BusinessTransactionsPage() {
           </tbody>
         </table>
       </div>
-      <p className="mt-4 text-xs leading-5 text-ink-800/50">
-        Refunds return the requested payment principal to the customer. The original SawaPay transaction fee is not automatically reversed; refund policy changes must be configured explicitly rather than hidden inside a refund amount.
-      </p>
+
     </div>
   );
 }

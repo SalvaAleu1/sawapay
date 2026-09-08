@@ -20,7 +20,7 @@ export default function SendMoneyPage() {
       {!preview && (
         <form action={previewAction} className="card space-y-4 p-6">
           <div><label className="text-sm font-semibold text-ink-800">Recipient account number</label><input name="recipientAccountNumber" required className={field + " font-mono"} /></div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div><label className="text-sm font-semibold text-ink-800">Amount</label><input name="amount" type="number" step="0.01" min="0.01" required className={field} /></div>
             <div><label className="text-sm font-semibold text-ink-800">Currency</label><select name="currencyCode" className={field}>{SUPPORTED_CURRENCIES.map((c)=><option key={c.code} value={c.code}>{c.code}</option>)}</select></div>
           </div>
@@ -35,7 +35,7 @@ export default function SendMoneyPage() {
               <div><p className="text-xs text-ink-800/45">Recipient</p><p className="font-bold text-ink-950">{preview.recipientName}</p><p className="font-mono text-xs text-ink-800/45">{preview.recipientAccountNumber}</p></div>
               <span className="rounded-full bg-sand-100 px-3 py-1 text-xs font-bold">{preview.classification.replace("_"," ")}</span>
             </div>
-            <div className="grid grid-cols-2 gap-3 border-t border-black/5 pt-4 text-sm">
+            <div className="grid gap-3 sm:grid-cols-2 border-t border-black/5 pt-4 text-sm">
               <div><p className="text-xs text-ink-800/45">Amount</p><p className="font-semibold">{preview.currencyCode} {preview.amount}</p></div>
               <div><p className="text-xs text-ink-800/45">Charge</p><p className="font-semibold">{preview.currencyCode} {preview.estimatedFeeAmount}</p></div>
               <div><p className="text-xs text-ink-800/45">Total</p><p className="font-semibold">{preview.currencyCode} {preview.estimatedTotalDebit}</p></div>
