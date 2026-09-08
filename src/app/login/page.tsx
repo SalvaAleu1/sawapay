@@ -1,4 +1,5 @@
 "use client";
+import { use } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import Link from "next/link";
 import { loginAction, type FormState } from "@/app/actions/auth";
@@ -10,9 +11,10 @@ function SubmitButton() {
   return <button type="submit" disabled={pending} className="btn-primary w-full disabled:opacity-60">{pending ? "Signing in..." : "Sign in"}</button>;
 }
 
-export default function LoginPage({ searchParams }: { searchParams: { next?: string } }) {
+export default function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const query = use(searchParams);
   const [state, formAction] = useFormState(loginAction, initialState);
-  const next = typeof searchParams.next === "string" ? searchParams.next : "";
+  const next = typeof query.next === "string" ? query.next : "";
   return (
     <AuthShell eyebrow="Welcome back" title="Sign in to SawaPay" description="Access your wallet, transaction history, security controls and payment tools.">
       <form action={formAction} className="space-y-4">
