@@ -284,7 +284,7 @@ export async function forgotPasswordAction(_prev: FormState, formData: FormData)
 
   const resetRate = await authRateAllowed(
     "auth.password_reset_request",
-    requestRateKey(parsed.data.email),
+    await requestRateKey(parsed.data.email),
     5,
     15 * 60
   );
