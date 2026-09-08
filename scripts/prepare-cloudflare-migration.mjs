@@ -3,9 +3,9 @@ import fs from "node:fs";
 const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
 pkg.engines = { node: ">=20.19.0" };
 pkg.scripts["cf:build"] = "opennextjs-cloudflare build";
-pkg.scripts["cf:preview"] = "opennextjs-cloudflare preview";
-pkg.scripts["cf:deploy"] = "opennextjs-cloudflare deploy";
-pkg.scripts["cf:upload"] = "opennextjs-cloudflare upload";
+pkg.scripts.preview = "opennextjs-cloudflare build && opennextjs-cloudflare preview";
+pkg.scripts.deploy = "opennextjs-cloudflare build && opennextjs-cloudflare deploy";
+pkg.scripts["cf-typegen"] = "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts";
 pkg.dependencies["@prisma/adapter-pg"] = "6.19.0";
 pkg.dependencies["@prisma/client"] = "6.19.0";
 pkg.dependencies.next = "15.5.25";
@@ -69,7 +69,7 @@ if (!nextConfig.includes("initOpenNextCloudflareForDev")) {
 }
 
 let gitignore = fs.readFileSync(".gitignore", "utf8");
-for (const entry of [".open-next", ".dev.vars", ".wrangler"]) {
+for (const entry of [".open-next", ".dev.vars", ".dev.vars.*", ".wrangler", "cloudflare-env.d.ts"]) {
   if (!gitignore.split(/\r?\n/).includes(entry)) gitignore += entry + "\n";
 }
 fs.writeFileSync(".gitignore", gitignore);
@@ -82,7 +82,7 @@ fs.writeFileSync(
 
 fs.writeFileSync(
   "open-next.config.ts",
-  'import { defineCloudflareConfig } from "@opennextjs/cloudflare";\n\nexport default defineCloudflareConfig({});\n'
+  'import { defineCloudflareConfig } from "@opennextjs/cloudflare";\n\nexport default defineCloudflareConfig();\n'
 );
 
 fs.writeFileSync(
@@ -90,7 +90,7 @@ fs.writeFileSync(
   JSON.stringify(
     {
       $schema: "node_modules/wrangler/config-schema.json",
-      name: "sawapay-staging",
+      name: "sawapay",
       main: ".open-next/worker.js",
       compatibility_date: "2026-09-08",
       compatibility_flags: ["nodejs_compat"],
