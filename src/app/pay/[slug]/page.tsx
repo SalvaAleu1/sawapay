@@ -5,8 +5,9 @@ import { formatAmount } from "@/lib/currency";
 import PaymentLinkCheckout from "./PaymentLinkCheckout";
 import Brand from "@/components/Brand";
 
-export default async function PaymentLinkPage({ params }: { params: { slug: string } }) {
-  const link = await prisma.paymentLink.findUnique({ where: { slug: params.slug }, include: { businessAccount: true } });
+export default async function PaymentLinkPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const link = await prisma.paymentLink.findUnique({ where: { slug }, include: { businessAccount: true } });
   const unavailable = !link || !link.isActive || Boolean(link.expiresAt && link.expiresAt <= new Date()) || link.businessAccount.kybStatus !== "APPROVED" || !link.businessAccount.merchantCode;
   if (unavailable || !link) {
     return <main className="min-h-screen bg-[#f6f8f7] px-5 py-16"><div className="mx-auto max-w-lg card p-8 text-center"><div className="flex justify-center"><Brand /></div><h1 className="mt-8 text-2xl font-extrabold">Payment unavailable</h1><p className="mt-2 text-sm text-ink-800/55">This payment request is no longer available.</p></div></main>;
