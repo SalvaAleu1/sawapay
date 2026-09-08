@@ -5,8 +5,9 @@ import { getCurrentUser } from "@/lib/session";
 import MerchantQrCheckout from "./MerchantQrCheckout";
 import Brand from "@/components/Brand";
 
-export default async function MerchantPaymentPage({ params }: { params: { merchantCode: string } }) {
-  const merchant = await prisma.businessAccount.findUnique({ where: { merchantCode: params.merchantCode.toUpperCase() } });
+export default async function MerchantPaymentPage({ params }: { params: Promise<{ merchantCode: string }> }) {
+  const { merchantCode } = await params;
+  const merchant = await prisma.businessAccount.findUnique({ where: { merchantCode: merchantCode.toUpperCase() } });
   if (!merchant || merchant.kybStatus !== "APPROVED" || !merchant.merchantCode) notFound();
   const user = await getCurrentUser();
   const name = merchant.tradingName || merchant.legalBusinessName;

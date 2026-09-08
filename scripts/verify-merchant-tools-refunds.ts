@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
-import { PrismaClient } from "@prisma/client";
 import { Decimal } from "@prisma/client/runtime/library";
+import { prisma } from "../src/lib/db";
 import { payPaymentLink } from "../src/lib/paymentLinks";
 import { refundMerchantPayment } from "../src/lib/refunds";
 import { encodeMerchantQrMatrix } from "../src/lib/qr";
 
-const prisma = new PrismaClient();
 
 async function main() {
   const suffix = crypto.randomUUID().slice(0, 8);

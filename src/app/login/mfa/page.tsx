@@ -1,4 +1,5 @@
 "use client";
+import { use } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import Link from "next/link";
 import { mfaLoginAction, type FormState } from "@/app/actions/auth";
@@ -9,9 +10,10 @@ function Submit() {
   const { pending } = useFormStatus();
   return <button type="submit" disabled={pending} className="btn-primary w-full disabled:opacity-60">{pending ? "Verifying..." : "Verify"}</button>;
 }
-export default function MfaLoginPage({ searchParams }: { searchParams: { next?: string } }) {
+export default function MfaLoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const query = use(searchParams);
   const [state, action] = useFormState(mfaLoginAction, initialState);
-  const next = typeof searchParams.next === "string" ? searchParams.next : "";
+  const next = typeof query.next === "string" ? query.next : "";
   return (
     <AuthShell eyebrow="Account security" title="Two-factor verification" description="Enter the six-digit code from your authenticator app.">
       <form action={action} className="space-y-4">

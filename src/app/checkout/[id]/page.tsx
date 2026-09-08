@@ -4,12 +4,13 @@ import { prisma } from "@/lib/db";
 import CheckoutWalletForm from "./CheckoutWalletForm";
 import Brand from "@/components/Brand";
 
-export default async function HostedCheckoutPage({ params, searchParams }: { params: { id: string }; searchParams: { paid?: string } }) {
-  const session = await prisma.checkoutSession.findUnique({ where: { id: params.id }, include: { businessAccount: true } });
+export default async function HostedCheckoutPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ paid?: string }> }) {
+  const [{ id }, query] = await Promise.all([params, searchParams]);
+  const session = await prisma.checkoutSession.findUnique({ where: { id }, include: { businessAccount: true } });
   if (!session) notFound();
   const merchantName = session.businessAccount.tradingName || session.businessAccount.legalBusinessName;
   const expired = session.expiresAt <= new Date();
-  const paid = session.status === "COMPLETED" || searchParams.paid === "1";
+  const paid = session.status === "COMPLETED" || query.paid === "1";
   return (
     <main className="min-h-screen bg-[#f6f8f7] px-5 py-10">
       <div className="mx-auto w-full max-w-lg">

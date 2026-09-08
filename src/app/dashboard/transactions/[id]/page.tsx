@@ -4,11 +4,11 @@ import { requireCurrentUserOrRedirect } from "@/app/actions/auth";
 import { prisma } from "@/lib/db";
 import { formatAmount } from "@/lib/currency";
 
-export default async function TransactionDetailsPage({ params }: { params: { id: string } }) {
-  const user = await requireCurrentUserOrRedirect();
+export default async function TransactionDetailsPage({ params }: { params: Promise<{ id: string }> }) {
+  const [{ id }, user] = await Promise.all([params, requireCurrentUserOrRedirect()]);
   const transaction = await prisma.transaction.findFirst({
     where: {
-      id: params.id,
+      id,
       OR: [{ senderUserId: user.id }, { recipientUserId: user.id }]
     },
     include: {
