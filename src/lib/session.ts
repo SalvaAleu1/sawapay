@@ -14,8 +14,8 @@ function hashToken(raw: string): string {
   return crypto.createHash("sha256").update(raw).digest("hex");
 }
 
-function requestMetadata() {
-  const hdrs = headers();
+async function requestMetadata() {
+  const hdrs = await headers();
   return {
     userAgent: hdrs.get("user-agent") ?? undefined,
     ipAddress: hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ?? hdrs.get("x-real-ip") ?? undefined
@@ -24,7 +24,7 @@ function requestMetadata() {
 
 export async function createUserSession(userId: string) {
   const rawSessionId = crypto.randomUUID();
-  const meta = requestMetadata();
+  const meta = await requestMetadata();
   const session = await prisma.session.create({
     data: {
       userId,
@@ -36,7 +36,8 @@ export async function createUserSession(userId: string) {
   });
 
   const jwt = await signSessionToken({ sub: userId, role: "user", sid: rawSessionId }, SESSION_TTL_SECONDS);
-  cookies().set(USER_COOKIE, jwt, {
+  const cookieStore = await cookies();
+  cookieStore.set(USER_COOKIE, jwt, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
@@ -47,23 +48,26 @@ export async function createUserSession(userId: string) {
 }
 
 export async function destroyUserSession() {
-  const cookie = cookies().get(USER_COOKIE);
+  const cookieStore = await cookies();
+  const cookie = cookieStore.get(USER_COOKIE);
   if (cookie) {
     const payload = await verifySessionToken(cookie.value);
     if (payload?.role === "user") {
       await prisma.session.deleteMany({ where: { tokenHash: hashToken(payload.sid) } }).catch(() => undefined);
     }
   }
-  cookies().delete(USER_COOKIE);
+  cookieStore.delete(USER_COOKIE);
 }
 
 export async function destroyAllUserSessions(userId: string) {
   await prisma.session.deleteMany({ where: { userId } });
-  cookies().delete(USER_COOKIE);
+  const cookieStore = await cookies();
+  cookieStore.delete(USER_COOKIE);
 }
 
 export async function getCurrentUser() {
-  const cookie = cookies().get(USER_COOKIE);
+  const cookieStore = await cookies();
+  const cookie = cookieStore.get(USER_COOKIE);
   if (!cookie) return null;
 
   const payload = await verifySessionToken(cookie.value);
@@ -87,7 +91,8 @@ export async function requireUser() {
 
 export async function createMfaChallenge(userId: string) {
   const jwt = await signSessionToken({ sub: userId, role: "mfa", sid: crypto.randomUUID() }, MFA_TTL_SECONDS);
-  cookies().set(MFA_COOKIE, jwt, {
+  const cookieStore = await cookies();
+  cookieStore.set(MFA_COOKIE, jwt, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "strict",
@@ -97,14 +102,16 @@ export async function createMfaChallenge(userId: string) {
 }
 
 export async function getMfaChallengeUserId(): Promise<string | null> {
-  const cookie = cookies().get(MFA_COOKIE);
+  const cookieStore = await cookies();
+  const cookie = cookieStore.get(MFA_COOKIE);
   if (!cookie) return null;
   const payload = await verifySessionToken(cookie.value);
   return payload?.role === "mfa" ? payload.sub : null;
 }
 
-export function clearMfaChallenge() {
-  cookies().delete(MFA_COOKIE);
+export async function clearMfaChallenge() {
+  const cookieStore = await cookies();
+  cookieStore.delete(MFA_COOKIE);
 }
 
 export async function createAdminSession(adminId: string) {
@@ -112,7 +119,8 @@ export async function createAdminSession(adminId: string) {
     { sub: adminId, role: "admin", sid: crypto.randomUUID() },
     60 * 60 * 8
   );
-  cookies().set(ADMIN_COOKIE, jwt, {
+  const cookieStore = await cookies();
+  cookieStore.set(ADMIN_COOKIE, jwt, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
@@ -122,11 +130,13 @@ export async function createAdminSession(adminId: string) {
 }
 
 export async function destroyAdminSession() {
-  cookies().delete(ADMIN_COOKIE);
+  const cookieStore = await cookies();
+  cookieStore.delete(ADMIN_COOKIE);
 }
 
 export async function getCurrentAdmin() {
-  const cookie = cookies().get(ADMIN_COOKIE);
+  const cookieStore = await cookies();
+  const cookie = cookieStore.get(ADMIN_COOKIE);
   if (!cookie) return null;
   const payload = await verifySessionToken(cookie.value);
   if (!payload || payload.role !== "admin") return null;
