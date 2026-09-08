@@ -12,7 +12,10 @@ const globalForPrisma = globalThis as unknown as {
 const adapter =
   globalForPrisma.prismaAdapter ??
   new PrismaPg({
-    connectionString: env.DATABASE_URL
+    connectionString: env.DATABASE_URL,
+    // Cloudflare Workers must not keep reusing the same PostgreSQL
+    // connection across unrelated requests.
+    maxUses: 1
   });
 
 export const prisma =
