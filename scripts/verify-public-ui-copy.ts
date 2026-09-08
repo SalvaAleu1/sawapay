@@ -37,7 +37,7 @@ const rules = [
   { name: "dead placeholder link", pattern: /href=["']#["']/g }
 ];
 
-function collect(target){
+function collect(target: string): string[]{
   if(!fs.existsSync(target)) return [];
   const stat=fs.statSync(target);
   if(stat.isFile()) return target.endsWith(".tsx")?[target]:[];
