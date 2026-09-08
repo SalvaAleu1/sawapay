@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
-import { PrismaClient } from "@prisma/client";
 import { Decimal } from "@prisma/client/runtime/library";
 import { executeExchange } from "../src/lib/exchange";
 import { createNotification } from "../src/lib/notifications";
 import { getComplianceStorageStatus } from "../src/lib/storage/complianceDocuments";
-const prisma=new PrismaClient();
+import { prisma } from "../src/lib/db";
 async function main(){
  const suffix=crypto.randomUUID().slice(0,8);
  const admin=await prisma.adminUser.create({data:{email:`fx-admin-${suffix}@sawapay.test`,passwordHash:await bcrypt.hash("CI-Only-Password-123!",10),fullName:"FX Test Admin",role:"SUPER_ADMIN"}});
