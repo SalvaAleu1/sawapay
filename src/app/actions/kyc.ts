@@ -68,7 +68,13 @@ export async function submitBusinessKybAction(_prev:FormState,formData:FormData)
     await prisma.$transaction(async(tx)=>{
       await tx.kybDocument.createMany({data:uploaded.map(item=>({kybSubmissionId:submission.id,...item}))});
       await tx.businessAccount.update({where:{id:business.id},data:{legalBusinessName:parsed.data.legalBusinessName,tradingName:parsed.data.tradingName,registrationNumber:parsed.data.registrationNumber,registrationCountry:parsed.data.registrationCountry,businessAddress:parsed.data.businessAddress,businessType:parsed.data.businessType,industry:parsed.data.industry,website:parsed.data.website||null,kybStatus:providerResult.status}});
-      await tx.businessRepresentative.create({data:{businessAccountId:business.id,fullName:parsed.data.representativeName,role:parsed.data.representativeRole,ownershipPercentage:typeof parsed.data.ownershipPercentage==="number"&&!Number.isNaN(parsed.data.ownershipPercentage)?parsed.data.ownershipPercentage:undefined}});
+      const existingRepresentative=await tx.businessRepresentative.findFirst({where:{businessAccountId:business.id},orderBy:{createdAt:"asc"}});
+      const representativeData={fullName:parsed.data.representativeName,role:parsed.data.representativeRole,ownershipPercentage:typeof parsed.data.ownershipPercentage==="number"&&!Number.isNaN(parsed.data.ownershipPercentage)?parsed.data.ownershipPercentage:undefined};
+      if(existingRepresentative){
+        await tx.businessRepresentative.update({where:{id:existingRepresentative.id},data:representativeData});
+      }else{
+        await tx.businessRepresentative.create({data:{businessAccountId:business.id,...representativeData}});
+      }
       await tx.complianceCase.create({data:{userId:user.id,businessAccountId:business.id,caseType:"KYB",title:"Business verification",provider:providerResult.provider,providerReference:providerResult.providerReference,riskLevel:providerResult.riskLevel,metadata:{kybSubmissionId:submission.id,documentCount:uploaded.length}}});
       await writeAuditLog({actorType:"user",actorId:user.id,action:"kyb.submitted",targetType:"KybSubmission",targetId:submission.id,metadata:{documentCount:uploaded.length}},tx);
     });

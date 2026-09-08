@@ -47,6 +47,8 @@ jobs:
       - run: npm run test:production-readiness
       - run: npm run test:ops-observability
       - run: npm run test:data-api-lockdown
+      - run: npm run test:registration-accounts
+      - run: npm run test:public-ui-copy
       - run: node --check scripts/security-smoke.mjs
       - run: node --check scripts/load-smoke.mjs
       - run: node --check scripts/backup-database.mjs

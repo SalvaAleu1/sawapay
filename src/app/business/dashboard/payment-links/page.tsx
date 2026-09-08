@@ -17,7 +17,7 @@ export default async function PaymentLinksPage() {
     <div className="space-y-8">
       <div>
         <h1 className="text-xl font-bold text-ink-900 mb-1">Payment Links</h1>
-        <p className="text-sm text-ink-800/60">Create retry-safe shareable payment requests for customers.</p>
+        <p className="text-sm text-ink-800/60">Create secure payment requests you can share with customers.</p>
       </div>
       <PaymentLinkForm />
       <div className="grid sm:grid-cols-2 gap-4">
@@ -44,7 +44,7 @@ export default async function PaymentLinksPage() {
                 {href}
               </a>
               <div className="mt-3 text-xs text-ink-800/50">
-                {link._count.payments} successful payment(s)
+                {link._count.payments} payment(s)
                 {link.expiresAt ? " · Expires " + link.expiresAt.toLocaleString() : " · No expiry"}
               </div>
               {link.isActive && !expired ? (
