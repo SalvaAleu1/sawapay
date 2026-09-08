@@ -3,7 +3,7 @@ import { prisma } from "../src/lib/db";
 
 async function main() {
   const rows = await prisma.$queryRaw<Array<{ tablename: string; rowsecurity: boolean }>>`
-    SELECT c.relname AS tablename, c.relrowsecurity AS rowsecurity
+    SELECT c.relname::text AS tablename, c.relrowsecurity AS rowsecurity
     FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relkind = 'r'
