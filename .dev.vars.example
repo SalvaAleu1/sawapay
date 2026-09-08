@@ -1,0 +1,15 @@
+# Local Cloudflare Workers preview only. Copy to .dev.vars and replace values.
+DATABASE_URL="postgresql://user:password@pooler-host:6543/postgres?sslmode=require"
+DIRECT_URL="postgresql://user:password@db-host:5432/postgres?sslmode=require"
+APP_URL="http://localhost:8787"
+AUTH_SECRET="replace-with-a-long-random-value-at-least-32-characters"
+ENCRYPTION_KEY="replace-with-a-different-long-random-value-at-least-32-characters"
+SAWAPAY_ENVIRONMENT="sandbox"
+LOG_LEVEL="info"
+API_RATE_LIMIT_PER_MINUTE="600"
+OPS_CYCLE_BATCH_SIZE="50"
+
+# Optional integrations remain disabled unless real credentials are supplied.
+MTN_MOMO_TARGET_ENVIRONMENT="sandbox"
+IDENTITY_VERIFICATION_PROVIDER="manual"
+SUPABASE_KYC_BUCKET="sawapay-compliance"
