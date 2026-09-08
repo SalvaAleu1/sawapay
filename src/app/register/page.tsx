@@ -13,13 +13,15 @@ const field = "mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3.5 p
 function SubmitButton(){const {pending}=useFormStatus();return <button type="submit" disabled={pending} className="btn-primary w-full disabled:opacity-60">{pending?"Creating account...":"Create account"}</button>;}
 
 function PhoneField({prefix="",defaultCode="+211"}:{prefix?:string;defaultCode?:string}) {
+  const countryCodeName = prefix ? prefix + "PhoneCountryCode" : "phoneCountryCode";
+  const phoneNumberName = prefix ? prefix + "PhoneNumber" : "phoneNumber";
   return <div>
     <label className="text-sm font-semibold text-ink-800">Phone number</label>
     <div className="mt-1.5 grid grid-cols-[112px_1fr] gap-2">
-      <select name={prefix+"PhoneCountryCode"} defaultValue={defaultCode} className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-3 text-sm" aria-label="Calling code">
+      <select name={countryCodeName} defaultValue={defaultCode} className="w-full rounded-xl border border-black/10 bg-white px-2.5 py-3 text-sm" aria-label="Calling code">
         {SAWAPAY_COUNTRIES.map(c=><option key={c.code} value={c.dialCode}>{c.dialCode} {c.code}</option>)}
       </select>
-      <input name={prefix+"PhoneNumber"} type="tel" inputMode="tel" autoComplete={prefix?"tel":"tel"} required className="w-full rounded-xl border border-black/10 bg-white px-3.5 py-3 text-sm" />
+      <input name={phoneNumberName} type="tel" inputMode="tel" autoComplete="tel" required className="w-full rounded-xl border border-black/10 bg-white px-3.5 py-3 text-sm" />
     </div>
   </div>;
 }
