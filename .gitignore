@@ -8,3 +8,8 @@ out
 .DS_Store
 /prisma/dev.db
 /backups/
+.open-next
+.dev.vars
+.dev.vars.*
+.wrangler
+cloudflare-env.d.ts
