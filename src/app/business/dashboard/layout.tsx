@@ -11,6 +11,7 @@ const navItems = [
   ["/business/dashboard/checkout", "Checkout"],
   ["/business/dashboard/qr", "QR payments"],
   ["/business/dashboard/kyb", "Verification"],
+  ["/business/dashboard/settings", "Account & security"],
   ["/developers/dashboard", "Developer platform"]
 ] as const;
 

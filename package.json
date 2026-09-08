@@ -32,7 +32,9 @@
     "ops:cycle": "node --conditions=react-server --import tsx scripts/run-ops-cycle.ts",
     "security:smoke": "node scripts/security-smoke.mjs",
     "load:smoke": "node scripts/load-smoke.mjs",
-    "test:data-api-lockdown": "node --conditions=react-server --import tsx scripts/verify-data-api-lockdown.ts"
+    "test:data-api-lockdown": "node --conditions=react-server --import tsx scripts/verify-data-api-lockdown.ts",
+    "test:registration-accounts": "node --conditions=react-server --import tsx scripts/verify-registration-account-model.ts",
+    "test:public-ui-copy": "node --import tsx scripts/verify-public-ui-copy.ts"
   },
   "dependencies": {
     "@prisma/client": "5.19.1",

@@ -47,7 +47,7 @@ async function availableMobileProviders(userId: string, flow: "COLLECTION" | "PA
       currencyCode: true,
       providerConfig: { select: { key: true, displayName: true } }
     },
-    orderBy: [{ priority: "desc" }, { providerConfig: { displayName: "asc" } }]
+    orderBy: { priority: "desc" }
   });
   return groupProviders(rows);
 }
