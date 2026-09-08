@@ -5,18 +5,95 @@ const currencyCode = z.enum(
   SUPPORTED_CURRENCIES.map((c) => c.code) as [string, ...string[]]
 );
 
+function isAdultDate(value: string) {
+  const date = new Date(value + "T00:00:00Z");
+  if (Number.isNaN(date.getTime())) return false;
+  const today = new Date();
+  let age = today.getUTCFullYear() - date.getUTCFullYear();
+  const month = today.getUTCMonth() - date.getUTCMonth();
+  if (month < 0 || (month === 0 && today.getUTCDate() < date.getUTCDate())) age -= 1;
+  return age >= 18 && age <= 120;
+}
+
+const phoneCountryCode = z.string().trim().regex(/^\+[1-9]\d{0,3}$/, "Choose a valid calling code");
+const localPhoneNumber = z.string().trim().regex(/^[0-9][0-9\s-]{5,18}[0-9]$/, "Enter a valid phone number");
+
 export const registerSchema = z.object({
-  fullName: z.string().trim().min(2).max(120),
+  firstName: z.string().trim().min(2).max(60),
+  middleName: z.string().trim().max(60).optional(),
+  lastName: z.string().trim().min(2).max(60),
+  dateOfBirth: z.string().refine(isAdultDate, "You must be at least 18 years old"),
+  nationalityCountryCode: z.string().trim().regex(/^[A-Z]{2}$/, "Choose a nationality"),
   email: z.string().trim().email().transform((value) => value.toLowerCase()),
-  phone: z.string().trim().min(7).max(20).optional(),
-  password: z.string().min(10).max(200),
+  phoneCountryCode,
+  phoneNumber: localPhoneNumber,
+  password: z.string().min(12, "Use at least 12 characters").max(200)
+    .regex(/[A-Za-z]/, "Password must contain a letter")
+    .regex(/[0-9]/, "Password must contain a number"),
+  confirmPassword: z.string().min(1),
   accountType: z.enum(["PERSONAL", "BUSINESS"]),
   countryCode: z.string().trim().regex(/^[A-Z]{2}$/, "Choose a valid country"),
-  businessName: z.string().trim().min(2).max(160).optional()
+  addressLine1: z.string().trim().min(3).max(160),
+  addressLine2: z.string().trim().max(160).optional(),
+  city: z.string().trim().min(2).max(100),
+  stateRegion: z.string().trim().min(2).max(100),
+  postalCode: z.string().trim().max(30).optional(),
+  registrationConsent: z.string().refine((value) => value === "on", "Confirm your registration details"),
+  businessAccessMode: z.enum(["INDEPENDENT"]).optional(),
+  businessName: z.string().trim().min(2).max(160).optional(),
+  tradingName: z.string().trim().max(160).optional(),
+  businessType: z.string().trim().min(2).max(80).optional(),
+  industry: z.string().trim().min(2).max(120).optional(),
+  businessEmail: z.union([z.string().trim().email(), z.literal("")]).optional(),
+  businessPhoneCountryCode: phoneCountryCode.optional(),
+  businessPhoneNumber: localPhoneNumber.optional(),
+  registrationCountry: z.string().trim().regex(/^[A-Z]{2}$/).optional(),
+  registrationNumber: z.string().trim().max(100).optional(),
+  businessAddress: z.string().trim().min(3).max(240).optional(),
+  businessCity: z.string().trim().min(2).max(100).optional(),
+  website: z.union([z.string().trim().url(), z.literal("")]).optional()
 }).superRefine((data, ctx) => {
-  if (data.accountType === "BUSINESS" && !data.businessName) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["businessName"], message: "Business name is required." });
+  if (data.password !== data.confirmPassword) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["confirmPassword"], message: "Passwords do not match." });
   }
+  if (data.accountType === "BUSINESS") {
+    const required: Array<[keyof typeof data, string]> = [
+      ["businessAccessMode", "Choose how the business account will operate."],
+      ["businessName", "Business legal name is required."],
+      ["businessType", "Business type is required."],
+      ["industry", "Industry is required."],
+      ["businessEmail", "Business email is required."],
+      ["businessPhoneCountryCode", "Business calling code is required."],
+      ["businessPhoneNumber", "Business phone number is required."],
+      ["registrationCountry", "Registration country is required."],
+      ["businessAddress", "Business address is required."],
+      ["businessCity", "Business city is required."]
+    ];
+    for (const [key, message] of required) {
+      if (!data[key]) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key as string], message });
+    }
+  }
+});
+
+export const linkedBusinessSchema = z.object({
+  currentPassword: z.string().min(1),
+  legalBusinessName: z.string().trim().min(2).max(160),
+  tradingName: z.string().trim().max(160).optional(),
+  businessType: z.string().trim().min(2).max(80),
+  industry: z.string().trim().min(2).max(120),
+  businessEmail: z.string().trim().email(),
+  businessPhoneCountryCode: phoneCountryCode,
+  businessPhoneNumber: localPhoneNumber,
+  registrationCountry: z.string().trim().regex(/^[A-Z]{2}$/),
+  registrationNumber: z.string().trim().max(100).optional(),
+  businessAddress: z.string().trim().min(3).max(240),
+  businessCity: z.string().trim().min(2).max(100),
+  businessStateRegion: z.string().trim().max(100).optional(),
+  businessPostalCode: z.string().trim().max(30).optional(),
+  website: z.union([z.string().trim().url(), z.literal("")]).optional(),
+  representativeRole: z.enum(["DIRECTOR", "BENEFICIAL_OWNER", "AUTHORIZED_SIGNATORY"]),
+  ownershipPercentage: z.union([z.coerce.number().min(0).max(100), z.nan()]).optional(),
+  confirmation: z.string().refine((value) => value === "on", "Confirm you are authorized to create this business account")
 });
 
 export const loginSchema = z.object({

@@ -26,6 +26,7 @@ export default async function BusinessDashboardLayout({ children }: { children: 
           <Brand label="SawaPay Business" />
           <div className="flex items-center gap-2 sm:gap-4">
             <span className="hidden text-sm font-semibold text-ink-800/60 md:inline">{business.legalBusinessName}</span>
+            {business.accessMode === "LINKED_TO_PERSONAL" && <Link href="/dashboard" className="rounded-xl px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50">Personal</Link>}
             <Link href="/dashboard/support" className="rounded-xl px-3 py-2 text-sm font-semibold text-ink-800/60 hover:bg-sand-50">Help</Link>
             <form action={logoutAction}><button className="rounded-xl px-3 py-2 text-sm font-semibold text-ink-800/60 hover:bg-sand-50">Sign out</button></form>
           </div>

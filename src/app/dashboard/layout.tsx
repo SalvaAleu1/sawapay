@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireCurrentUserOrRedirect, logoutAction } from "@/app/actions/auth";
-import { prisma } from "@/lib/db";
 import Brand from "@/components/Brand";
 
 const navItems = [
@@ -21,8 +20,7 @@ const navItems = [
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await requireCurrentUserOrRedirect();
-  const business = await prisma.businessAccount.findUnique({ where: { userId: user.id } });
-  if (business) redirect("/business/dashboard");
+  if (user.accountType === "BUSINESS") redirect("/business/dashboard");
 
   return (
     <div className="min-h-screen bg-[#f6f8f7]">

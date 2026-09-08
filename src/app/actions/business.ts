@@ -9,15 +9,109 @@ import {
   paymentLinkSchema,
   paymentAttemptSchema,
   merchantQrPaymentSchema,
-  refundFormSchema
+  refundFormSchema,
+  linkedBusinessSchema
 } from "@/lib/validation";
 import { writeAuditLog } from "@/lib/audit";
 import { assertUserTransactionPin } from "@/lib/transactionPin";
 import { payPaymentLink } from "@/lib/paymentLinks";
 import { refundMerchantPayment } from "@/lib/refunds";
 import { createNotification } from "@/lib/notifications";
+import { verifyPassword } from "@/lib/password";
+import { normalizeInternationalPhone } from "@/lib/countries";
+import { redirect } from "next/navigation";
 
 export interface FormState { error?: string; success?: string; }
+
+export async function createLinkedBusinessAction(
+  _prev: FormState,
+  formData: FormData
+): Promise<FormState> {
+  const user = await requireUser();
+  const parsed = linkedBusinessSchema.safeParse({
+    currentPassword: formData.get("currentPassword"),
+    legalBusinessName: formData.get("legalBusinessName"),
+    tradingName: formData.get("tradingName") || undefined,
+    businessType: formData.get("businessType"),
+    industry: formData.get("industry"),
+    businessEmail: formData.get("businessEmail"),
+    businessPhoneCountryCode: formData.get("businessPhoneCountryCode"),
+    businessPhoneNumber: formData.get("businessPhoneNumber"),
+    registrationCountry: formData.get("registrationCountry"),
+    registrationNumber: formData.get("registrationNumber") || undefined,
+    businessAddress: formData.get("businessAddress"),
+    businessCity: formData.get("businessCity"),
+    businessStateRegion: formData.get("businessStateRegion") || undefined,
+    businessPostalCode: formData.get("businessPostalCode") || undefined,
+    website: formData.get("website") || undefined,
+    representativeRole: formData.get("representativeRole"),
+    ownershipPercentage: formData.get("ownershipPercentage") || undefined,
+    confirmation: formData.get("confirmation")
+  });
+  if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Check your business details." };
+
+  const fullUser = await prisma.user.findUnique({
+    where: { id: user.id },
+    include: { personalAccount: true, businessAccount: true }
+  });
+  if (!fullUser || fullUser.accountType !== "PERSONAL") return { error: "Use a personal SawaPay account to link a business." };
+  if (fullUser.businessAccount) return { error: "A business account is already linked to this profile." };
+  if (fullUser.status !== "ACTIVE" || !fullUser.emailVerifiedAt || !fullUser.personalAccount) {
+    return { error: "Complete personal account verification before linking a business." };
+  }
+  if (!(await verifyPassword(parsed.data.currentPassword, fullUser.passwordHash))) {
+    return { error: "Your password could not be confirmed." };
+  }
+
+  const businessPhone = normalizeInternationalPhone(parsed.data.businessPhoneCountryCode, parsed.data.businessPhoneNumber);
+  const created = await prisma.$transaction(async (tx) => {
+    const account = await tx.businessAccount.create({
+      data: {
+        userId: fullUser.id,
+        accessMode: "LINKED_TO_PERSONAL",
+        legalBusinessName: parsed.data.legalBusinessName,
+        tradingName: parsed.data.tradingName,
+        registrationNumber: parsed.data.registrationNumber,
+        registrationCountry: parsed.data.registrationCountry,
+        businessAddress: parsed.data.businessAddress,
+        businessCity: parsed.data.businessCity,
+        businessStateRegion: parsed.data.businessStateRegion,
+        businessPostalCode: parsed.data.businessPostalCode,
+        businessEmail: parsed.data.businessEmail.toLowerCase(),
+        businessPhone,
+        businessPhoneCountryCode: parsed.data.businessPhoneCountryCode,
+        businessType: parsed.data.businessType,
+        industry: parsed.data.industry,
+        website: parsed.data.website || null,
+        kybStatus: "NOT_STARTED"
+      }
+    });
+    await tx.businessRepresentative.create({
+      data: {
+        businessAccountId: account.id,
+        fullName: fullUser.fullName,
+        role: parsed.data.representativeRole,
+        email: fullUser.email,
+        phone: fullUser.phone,
+        ownershipPercentage: typeof parsed.data.ownershipPercentage === "number" && !Number.isNaN(parsed.data.ownershipPercentage)
+          ? parsed.data.ownershipPercentage
+          : undefined
+      }
+    });
+    await writeAuditLog({
+      actorType: "user",
+      actorId: fullUser.id,
+      action: "business.linked_to_personal",
+      targetType: "BusinessAccount",
+      targetId: account.id
+    }, tx);
+    return account;
+  });
+
+  revalidatePath("/dashboard");
+  revalidatePath("/business/dashboard");
+  redirect("/business/dashboard/kyb");
+}
 
 export async function createPaymentLinkAction(
   _prev: FormState,

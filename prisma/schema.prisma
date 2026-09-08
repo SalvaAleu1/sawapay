@@ -23,6 +23,11 @@ enum AccountType {
   BUSINESS
 }
 
+enum BusinessAccessMode {
+  LINKED_TO_PERSONAL
+  INDEPENDENT
+}
+
 enum AccountStatus {
   PENDING_VERIFICATION
   ACTIVE
@@ -272,6 +277,18 @@ model User {
   phone               String?       @unique
   passwordHash        String
   fullName            String
+  firstName           String?
+  middleName          String?
+  lastName            String?
+  dateOfBirth         DateTime?
+  nationality         String?
+  phoneCountryCode    String?
+  addressLine1        String?
+  addressLine2        String?
+  city                String?
+  stateRegion         String?
+  postalCode          String?
+  registrationConsentAt DateTime?
   accountType         AccountType   @default(PERSONAL)
   status              AccountStatus @default(PENDING_VERIFICATION)
   emailVerifiedAt     DateTime?
@@ -322,12 +339,20 @@ model BusinessAccount {
   id                  String        @id @default(cuid())
   userId              String        @unique
   user                User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  merchantCode        String?       @unique // allocated only after KYB approval, e.g. SPM10001
+  merchantCode        String?       @unique // allocated only after KYB approval
+  accessMode          BusinessAccessMode @default(INDEPENDENT)
   legalBusinessName   String
   tradingName         String?
   registrationNumber  String?
   registrationCountry String?
   businessAddress     String?
+  businessCity        String?
+  businessStateRegion String?
+  businessPostalCode  String?
+  businessEmail       String?
+  businessPhone       String?
+  businessPhoneCountryCode String?
+  taxNumber           String?
   businessType        String?
   industry            String?
   website             String?

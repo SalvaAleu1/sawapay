@@ -29,6 +29,7 @@ import { verifyTotp } from "@/lib/security/totp";
 import { refreshUserActivation } from "@/lib/onboarding/activation";
 import { getServerEnv } from "@/lib/config/env";
 import { consumeRateLimit } from "@/lib/security/rateLimit";
+import { normalizeInternationalPhone } from "@/lib/countries";
 
 export interface FormState {
   error?: string;
@@ -79,24 +80,52 @@ async function authRateAllowed(scope: string, key: string, limit: number, window
 
 export async function registerAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const parsed = registerSchema.safeParse({
-    fullName: formData.get("fullName"),
+    firstName: formData.get("firstName"),
+    middleName: formData.get("middleName") || undefined,
+    lastName: formData.get("lastName"),
+    dateOfBirth: formData.get("dateOfBirth"),
+    nationalityCountryCode: formData.get("nationalityCountryCode"),
     email: formData.get("email"),
-    phone: formData.get("phone") || undefined,
+    phoneCountryCode: formData.get("phoneCountryCode"),
+    phoneNumber: formData.get("phoneNumber"),
     password: formData.get("password"),
+    confirmPassword: formData.get("confirmPassword"),
     accountType: formData.get("accountType"),
     countryCode: formData.get("countryCode"),
-    businessName: formData.get("businessName") || undefined
+    addressLine1: formData.get("addressLine1"),
+    addressLine2: formData.get("addressLine2") || undefined,
+    city: formData.get("city"),
+    stateRegion: formData.get("stateRegion"),
+    postalCode: formData.get("postalCode") || undefined,
+    registrationConsent: formData.get("registrationConsent"),
+    businessAccessMode: formData.get("businessAccessMode") || undefined,
+    businessName: formData.get("businessName") || undefined,
+    tradingName: formData.get("tradingName") || undefined,
+    businessType: formData.get("businessType") || undefined,
+    industry: formData.get("industry") || undefined,
+    businessEmail: formData.get("businessEmail") || undefined,
+    businessPhoneCountryCode: formData.get("businessPhoneCountryCode") || undefined,
+    businessPhoneNumber: formData.get("businessPhoneNumber") || undefined,
+    registrationCountry: formData.get("registrationCountry") || undefined,
+    registrationNumber: formData.get("registrationNumber") || undefined,
+    businessAddress: formData.get("businessAddress") || undefined,
+    businessCity: formData.get("businessCity") || undefined,
+    website: formData.get("website") || undefined
   });
-  if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Invalid input" };
+  if (!parsed.success) return { error: parsed.error.errors[0]?.message ?? "Check your registration details." };
 
   const registrationRate = await authRateAllowed("auth.register", requestRateKey(), 5, 3600);
-  if (!registrationRate.allowed) {
-    return { error: "Too many account creation attempts. Please try again later." };
-  }
+  if (!registrationRate.allowed) return { error: "Too many account creation attempts. Please try again later." };
 
   const data = parsed.data;
+  const phone = normalizeInternationalPhone(data.phoneCountryCode, data.phoneNumber);
+  const businessPhone = data.businessPhoneCountryCode && data.businessPhoneNumber
+    ? normalizeInternationalPhone(data.businessPhoneCountryCode, data.businessPhoneNumber)
+    : undefined;
+  const fullName = [data.firstName, data.middleName, data.lastName].filter(Boolean).join(" ");
+
   const duplicate = await prisma.user.findFirst({
-    where: { OR: [{ email: data.email }, ...(data.phone ? [{ phone: data.phone }] : [])] },
+    where: { OR: [{ email: data.email }, { phone }] },
     select: { id: true }
   });
   if (duplicate) return { error: "An account with this email or phone already exists." };
@@ -105,12 +134,24 @@ export async function registerAction(_prev: FormState, formData: FormData): Prom
   const user = await prisma.$transaction(async (tx) => {
     const created = await tx.user.create({
       data: {
-        fullName: data.fullName,
+        firstName: data.firstName,
+        middleName: data.middleName,
+        lastName: data.lastName,
+        fullName,
+        dateOfBirth: new Date(data.dateOfBirth + "T00:00:00Z"),
+        nationality: data.nationalityCountryCode,
         email: data.email,
-        phone: data.phone,
+        phone,
+        phoneCountryCode: data.phoneCountryCode,
         passwordHash,
         accountType: data.accountType,
         countryCode: data.countryCode,
+        addressLine1: data.addressLine1,
+        addressLine2: data.addressLine2,
+        city: data.city,
+        stateRegion: data.stateRegion,
+        postalCode: data.postalCode,
+        registrationConsentAt: new Date(),
         onboardingCompletedAt: new Date(),
         status: "PENDING_VERIFICATION"
       }
@@ -121,15 +162,26 @@ export async function registerAction(_prev: FormState, formData: FormData): Prom
       await tx.businessAccount.create({
         data: {
           userId: created.id,
+          accessMode: "INDEPENDENT",
           legalBusinessName: data.businessName!,
-          registrationCountry: data.countryCode,
+          tradingName: data.tradingName,
+          registrationNumber: data.registrationNumber,
+          registrationCountry: data.registrationCountry,
+          businessAddress: data.businessAddress,
+          businessCity: data.businessCity,
+          businessEmail: data.businessEmail,
+          businessPhone,
+          businessPhoneCountryCode: data.businessPhoneCountryCode,
+          businessType: data.businessType,
+          industry: data.industry,
+          website: data.website || null,
           kybStatus: "NOT_STARTED"
         }
       });
     }
 
     await writeAuditLog(
-      { actorType: "user", actorId: created.id, action: "user.registered", targetType: "User", targetId: created.id },
+      { actorType: "user", actorId: created.id, action: "user.registered", targetType: "User", targetId: created.id, metadata: { accountType: data.accountType } },
       tx
     );
     return created;
@@ -137,10 +189,9 @@ export async function registerAction(_prev: FormState, formData: FormData): Prom
 
   const token = await issueAuthToken(user.id, "EMAIL_VERIFICATION", 60 * 24);
   await createUserSession(user.id);
-  await recordSecurityEvent(user.id, "registration.completed");
+  await recordSecurityEvent(user.id, "registration.completed", { accountType: data.accountType });
 
   const env = getServerEnv().SAWAPAY_ENVIRONMENT;
-  const verifyUrl = appUrl(`/verify-email?token=${encodeURIComponent(token)}`);
   redirect(env === "production" ? "/verify-email?sent=1" : `/verify-email?token=${encodeURIComponent(token)}`);
 }
 
@@ -198,8 +249,7 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
   await createUserSession(user.id);
   await recordSecurityEvent(user.id, "login.success");
   await writeAuditLog({ actorType: "user", actorId: user.id, action: "login.success" });
-  const business = await prisma.businessAccount.findUnique({ where: { userId: user.id } });
-  redirect(next ?? (business ? "/business/dashboard" : "/dashboard"));
+  redirect(next ?? (user.accountType === "BUSINESS" ? "/business/dashboard" : "/dashboard"));
 }
 
 export async function mfaLoginAction(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -225,8 +275,7 @@ export async function mfaLoginAction(_prev: FormState, formData: FormData): Prom
   clearMfaChallenge();
   await createUserSession(user.id);
   await recordSecurityEvent(user.id, "mfa.success");
-  const business = await prisma.businessAccount.findUnique({ where: { userId: user.id } });
-  redirect(next ?? (business ? "/business/dashboard" : "/dashboard"));
+  redirect(next ?? (user.accountType === "BUSINESS" ? "/business/dashboard" : "/dashboard"));
 }
 
 export async function forgotPasswordAction(_prev: FormState, formData: FormData): Promise<FormState> {
