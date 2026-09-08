@@ -6,6 +6,22 @@
   "compatibility_flags": [
     "nodejs_compat"
   ],
+  "keep_vars": true,
+  "vars": {
+    "APP_URL": "https://sawapay.aleuwol12.workers.dev",
+    "SAWAPAY_ENVIRONMENT": "production",
+    "LOG_LEVEL": "info",
+    "API_RATE_LIMIT_PER_MINUTE": "600",
+    "OPS_CYCLE_BATCH_SIZE": "50"
+  },
+  "secrets": {
+    "required": [
+      "DATABASE_URL",
+      "DIRECT_URL",
+      "AUTH_SECRET",
+      "ENCRYPTION_KEY"
+    ]
+  },
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
