@@ -6,12 +6,16 @@ function csv(value: unknown) {
   return '"' + text.replaceAll('"', '""') + '"';
 }
 
-export async function GET(_req: Request, { params }: { params: { id: string } }) {
-  await requireAdmin(["SUPER_ADMIN","SUPPORT_ADMIN"]);
-  const batch = await getSettlementBatchInstructions(params.id);
+export async function GET(
+  _req: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  await requireAdmin(["SUPER_ADMIN", "SUPPORT_ADMIN"]);
+  const { id } = await params;
+  const batch = await getSettlementBatchInstructions(id);
   const rows = [
-    ["transaction_id","beneficiary_name","bank_name","bank_code","account_number","amount","currency"],
-    ...batch.items.map(item => [
+    ["transaction_id", "beneficiary_name", "bank_name", "bank_code", "account_number", "amount", "currency"],
+    ...batch.items.map((item) => [
       item.transactionId,
       item.beneficiaryName,
       item.bankName,
@@ -21,7 +25,7 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
       batch.currencyCode
     ])
   ];
-  const body = rows.map(row => row.map(csv).join(",")).join("\n");
+  const body = rows.map((row) => row.map(csv).join(",")).join("\n");
   return new Response(body, {
     headers: {
       "content-type": "text/csv; charset=utf-8",
