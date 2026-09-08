@@ -4,6 +4,9 @@ import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // OpenNext/Cloudflare needs Prisma's workerd-specific exports preserved.
+  // Without these externals, database-backed routes can boot-fail in Workers.
+  serverExternalPackages: ["@prisma/client", ".prisma/client"],
   experimental: {
     serverActions: {
       // KYC/KYB accepts multiple files up to 10 MB each. Keep this above
