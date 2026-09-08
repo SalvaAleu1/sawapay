@@ -1,0 +1,89 @@
+name: SawaPay Cloudflare Compatibility
+
+on:
+  push:
+    branches: [cloudflare-staging]
+  workflow_dispatch:
+
+jobs:
+  workers-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sawapay
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sawapay"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sawapay
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/sawapay
+      AUTH_SECRET: ci-only-auth-secret-ci-only-auth-secret-ci-only
+      ENCRYPTION_KEY: ci-only-encryption-key-ci-only-encryption-key
+      APP_URL: http://localhost:8787
+      SAWAPAY_ENVIRONMENT: test
+      LOG_LEVEL: error
+      API_RATE_LIMIT_PER_MINUTE: "600"
+      OPS_CYCLE_BATCH_SIZE: "50"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # This branch intentionally regenerates the lockfile once after the
+      # Cloudflare/Prisma dependency migration. The normal main CI remains
+      # strict and continues to use npm ci.
+      - name: Install and regenerate lockfile
+        run: npm install
+
+      - name: Validate schema and migrate CI database
+        run: |
+          npm run db:validate
+          npm run db:migrate
+
+      - name: Run financial and platform verification
+        run: |
+          npm run test:financial-core
+          npm run test:pricing-risk-routing
+          npm run test:money-rails
+          npm run test:fx-notifications-compliance
+          npm run test:merchant-tools-refunds
+          npm run test:production-readiness
+          npm run test:ops-observability
+          npm run test:data-api-lockdown
+          npm run test:registration-accounts
+          npm run test:public-ui-copy
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build Next.js
+        run: npm run build
+
+      - name: Build Cloudflare Worker
+        run: npm run cf:build
+
+      - name: Validate Wrangler bundle
+        run: npx wrangler deploy --dry-run --outdir .wrangler-dry-run
+
+      - name: Upload regenerated lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudflare-package-lock
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 1
