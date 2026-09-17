@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { auditCardGatewayIntegrity } from "@/lib/gateway/card/reconciliation";
 
 export type IntegritySeverity = "critical" | "warning";
 
@@ -110,6 +111,17 @@ export async function auditFinancialIntegrity(): Promise<FinancialIntegrityRepor
       count: overRefunds.length,
       message: "Refund principal exceeds the original merchant payment.",
       sampleIds: overRefunds.map((row) => row.originalTransactionId)
+    });
+  }
+
+  const cardIntegrity = await auditCardGatewayIntegrity(100);
+  if (cardIntegrity.exceptions.length) {
+    findings.push({
+      code: "CARD_GATEWAY_INTEGRITY_EXCEPTION",
+      severity: "critical",
+      count: cardIntegrity.exceptions.length,
+      message: "Card transactions contain provider, journal, or pricing-state inconsistencies.",
+      sampleIds: cardIntegrity.exceptions.map((item) => item.transactionId)
     });
   }
 
