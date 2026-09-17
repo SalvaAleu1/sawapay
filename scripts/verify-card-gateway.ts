@@ -26,7 +26,7 @@ const schema = requireText(
 );
 void schema;
 
-const types = requireText(
+requireText(
   "src/lib/gateway/card/types.ts",
   "createHostedCheckout",
   "createRefund",
@@ -34,7 +34,6 @@ const types = requireText(
   "DISPUTE_OPENED",
   "DISPUTE_LOST"
 );
-
 requireText(
   "src/lib/gateway/card/payments.ts",
   "requireHostedCardRoute",
@@ -76,17 +75,29 @@ requireText(
   "CardCheckoutButton"
 );
 requireText(
+  "src/app/pay/[slug]/page.tsx",
+  "getCheckoutMethodAvailability",
+  "CardPaymentLinkButton"
+);
+requireText(
   "src/app/api/v1/transactions/route.ts",
   "merchantAccountId",
   'paymentMethod: tx.providerKind === "CARD"'
+);
+requireText(
+  "src/lib/gateway/card/rateLimit.ts",
+  "consumeRateLimit",
+  "public_card_checkout_start"
 );
 
 // Cardholder credentials must never be modeled as SawaPay request fields.
 const codeRoots = [
   "src/lib/gateway/card",
   "src/app/api/checkout",
+  "src/app/api/pay",
   "src/app/api/webhooks/card",
-  "src/app/checkout/[id]"
+  "src/app/checkout/[id]",
+  "src/app/pay/[slug]"
 ];
 const forbiddenFieldPatterns = [
   /\bcardNumber\b/g,
