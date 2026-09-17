@@ -286,9 +286,12 @@ export async function refundMerchantPaymentAction(
     });
     revalidatePath("/business/dashboard/transactions");
     revalidatePath("/dashboard");
+    const statusText = result.status === "COMPLETED"
+      ? "Refund completed."
+      : "Refund submitted and awaiting card-provider confirmation.";
     return {
       success:
-        "Refund completed. Reference " + result.reference +
+        statusText + " Reference " + result.reference +
         ". Remaining refundable: " + result.remainingRefundable + " " + result.currencyCode + "."
     };
   } catch (error) {
