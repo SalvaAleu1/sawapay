@@ -10,6 +10,7 @@ import { getUserWalletLiabilityAccount, postJournal } from "@/lib/financial/gene
 import { writeAuditLog } from "@/lib/audit";
 import { createNotification } from "@/lib/notifications";
 import { enqueueApplicationEvent } from "@/lib/webhooks/delivery";
+import { refundCardPayment } from "@/lib/gateway/card/refunds";
 
 export interface RefundMerchantPaymentInput {
   businessOwnerUserId: string;
@@ -20,6 +21,14 @@ export interface RefundMerchantPaymentInput {
 }
 
 export async function refundMerchantPayment(input: RefundMerchantPaymentInput) {
+  const paymentRail = await prisma.transaction.findUnique({
+    where: { id: input.originalTransactionId },
+    select: { providerKind: true }
+  });
+  if (paymentRail?.providerKind === "CARD") {
+    return refundCardPayment(input);
+  }
+
   const original = await prisma.merchantPayment.findUnique({
     where: { transactionId: input.originalTransactionId },
     include: { transaction: true, businessAccount: true }
