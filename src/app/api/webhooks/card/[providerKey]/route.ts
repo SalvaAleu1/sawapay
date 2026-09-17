@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { apiError, handleApiError } from "@/lib/apiResponse";
 import { getCardProvider } from "@/lib/gateway/card/registry";
+import type { CardWebhookEvent } from "@/lib/gateway/card/types";
 import {
   completeCardPaymentFromWebhook,
   markCardPaymentTerminalFromWebhook
@@ -27,7 +28,7 @@ export async function POST(
   }
 
   const rawBody = await req.text();
-  let event;
+  let event: CardWebhookEvent;
   try {
     event = await provider.parseAndVerifyWebhook({ rawBody, headers: req.headers });
   } catch (error) {
