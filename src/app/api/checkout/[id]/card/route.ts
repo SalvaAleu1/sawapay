@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { apiError, apiSuccess, handleApiError } from "@/lib/apiResponse";
 import { beginHostedCardCheckout } from "@/lib/gateway/card/payments";
+import { enforceCardInitiationRateLimit } from "@/lib/gateway/card/rateLimit";
 
 const bodySchema = z.object({
   provider_key: z.string().trim().min(1).max(100).optional()
@@ -13,6 +14,7 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
+    await enforceCardInitiationRateLimit(req, id);
     const raw = await req.text();
     let value: unknown = {};
     if (raw) {
