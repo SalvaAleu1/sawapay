@@ -61,7 +61,17 @@ export async function POST(
       });
       result = { outcome: "pending" };
     } else if (event.eventType === "PAYMENT_SUCCEEDED") {
-      result = await completeCardPaymentFromWebhook(providerKey, event);
+      const existing = await prisma.providerMovement.findFirst({
+        where: { providerKey, providerReference: event.providerReference, flow: "COLLECTION" },
+        select: { providerStatus: true, transaction: { select: { status: true } } }
+      });
+      if (existing?.transaction.status === "COMPLETED") {
+        result = { outcome: "already_completed" };
+      } else if (existing?.providerStatus === "AMOUNT_OR_CURRENCY_MISMATCH") {
+        result = { outcome: "review_required" };
+      } else {
+        result = await completeCardPaymentFromWebhook(providerKey, event);
+      }
     } else if (event.eventType === "PAYMENT_FAILED" || event.eventType === "PAYMENT_CANCELLED") {
       result = await markCardPaymentTerminalFromWebhook(providerKey, event);
     } else if (event.eventType === "REFUND_PENDING") {
@@ -82,7 +92,15 @@ export async function POST(
     } else if (event.eventType === "REFUND_SUCCEEDED") {
       result = await completeCardRefundFromWebhook(providerKey, event);
     } else if (event.eventType === "REFUND_FAILED") {
-      result = await failCardRefundFromWebhook(providerKey, event);
+      const existing = await prisma.providerMovement.findFirst({
+        where: { providerKey, providerReference: event.providerReference, flow: "PAYOUT" },
+        select: { transaction: { select: { status: true } } }
+      });
+      if (existing?.transaction.status === "FAILED" || existing?.transaction.status === "CANCELLED") {
+        result = { outcome: "already_failed" };
+      } else {
+        result = await failCardRefundFromWebhook(providerKey, event);
+      }
     } else if (event.eventType === "DISPUTE_OPENED") {
       result = await openCardDispute(providerKey, event);
     } else if (event.eventType === "DISPUTE_WON") {
