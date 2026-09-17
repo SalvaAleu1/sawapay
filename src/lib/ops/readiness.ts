@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { getServerEnv } from "@/lib/config/env";
 import { listProviderStatuses } from "@/lib/providers/registry";
+import { listCardProviderStatuses } from "@/lib/gateway/card/registry";
 
 export type ReadinessStatus = "ok" | "warning" | "fail";
 
@@ -69,7 +70,8 @@ export async function getReadinessSnapshot(): Promise<ReadinessSnapshot> {
     pendingProviderMovements,
     staleProviderMovements,
     staleWebhookEvents,
-    staleNotificationDeliveries
+    staleNotificationDeliveries,
+    cardRoutes
   ] = await Promise.all([
     prisma.currency.count({ where: { isActive: true } }),
     prisma.pricingRule.count({ where: { isActive: true } }),
@@ -87,6 +89,20 @@ export async function getReadinessSnapshot(): Promise<ReadinessSnapshot> {
     }),
     prisma.notificationDelivery.count({
       where: { status: "PENDING", updatedAt: { lt: staleAt } }
+    }),
+    prisma.paymentRoute.findMany({
+      where: {
+        flow: "COLLECTION",
+        isActive: true,
+        providerConfig: {
+          kind: "CARD",
+          status: production ? "LIVE" : { in: ["SANDBOX", "LIVE"] }
+        }
+      },
+      select: {
+        id: true,
+        providerConfig: { select: { key: true, status: true } }
+      }
     })
   ]);
 
@@ -178,11 +194,13 @@ export async function getReadinessSnapshot(): Promise<ReadinessSnapshot> {
       staleNotificationDeliveries + " stale notification delivery/deliveries."
   });
 
-  const providers = listProviderStatuses().map((provider) => ({
+  const moneyProviders = listProviderStatuses();
+  const cardProviders = listCardProviderStatuses();
+  const providers = [...moneyProviders, ...cardProviders].map((provider) => ({
     key: provider.key,
     state: provider.state
   }));
-  if (providers.every((provider) => provider.state === "NOT_CONFIGURED")) {
+  if (moneyProviders.every((provider) => provider.state === "NOT_CONFIGURED")) {
     checks.push({
       name: "external_money_rails",
       status: "warning",
@@ -193,6 +211,31 @@ export async function getReadinessSnapshot(): Promise<ReadinessSnapshot> {
       name: "external_money_rails",
       status: "ok",
       message: "At least one external money movement provider is configured."
+    });
+  }
+
+  const cardState = new Map(cardProviders.map((provider) => [provider.key, provider.state]));
+  const unusableCardRoutes = cardRoutes.filter((route) => {
+    const state = cardState.get(route.providerConfig.key) ?? "NOT_CONFIGURED";
+    return production ? state !== "LIVE" : state === "NOT_CONFIGURED";
+  });
+  if (unusableCardRoutes.length > 0) {
+    checks.push({
+      name: "card_acquiring",
+      status: production ? "fail" : "warning",
+      message: unusableCardRoutes.length + " enabled card route(s) do not have a matching runtime acquiring adapter."
+    });
+  } else if (cardRoutes.length === 0) {
+    checks.push({
+      name: "card_acquiring",
+      status: "warning",
+      message: "The card gateway is available in the application but no card-acquiring route is activated."
+    });
+  } else {
+    checks.push({
+      name: "card_acquiring",
+      status: "ok",
+      message: cardRoutes.length + " card-acquiring route(s) have matching runtime adapters."
     });
   }
 
