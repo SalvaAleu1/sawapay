@@ -43,6 +43,7 @@ jobs:
       - run: npm run test:money-rails
       - run: npm run test:fx-notifications-compliance
       - run: npm run test:merchant-tools-refunds
+      - run: npm run test:card-gateway
       - run: npm run test:production-readiness
       - run: npm run test:ops-observability
       - run: npm run test:data-api-lockdown
