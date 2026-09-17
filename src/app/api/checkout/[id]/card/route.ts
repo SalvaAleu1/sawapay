@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { apiSuccess, handleApiError } from "@/lib/apiResponse";
+import { apiError, apiSuccess, handleApiError } from "@/lib/apiResponse";
 import { beginHostedCardCheckout } from "@/lib/gateway/card/payments";
 
 const bodySchema = z.object({
@@ -14,7 +14,15 @@ export async function POST(
   try {
     const { id } = await params;
     const raw = await req.text();
-    const body = raw ? bodySchema.parse(JSON.parse(raw)) : {};
+    let value: unknown = {};
+    if (raw) {
+      try {
+        value = JSON.parse(raw);
+      } catch {
+        return apiError(400, "VALIDATION_ERROR", "Request body must be valid JSON.");
+      }
+    }
+    const body = bodySchema.parse(value);
     const result = await beginHostedCardCheckout({
       checkoutSessionId: id,
       preferredProviderKey: body.provider_key
