@@ -55,4 +55,4 @@ Eligible card routes are ranked using the same operational signals already used 
 
 These phases intentionally do not invent an upstream card acquirer. A production card button must remain unavailable until SawaPay has credentials and an acquiring/processing agreement from a provider that can legally onboard the business and currencies being served.
 
-The next implementation block completes the money lifecycle behind this foundation: card payment intent persistence, external-acquirer ledger capture, provider webhook idempotency, merchant settlement, card refunds/voids and chargeback/reconciliation handling.
+The card money lifecycle, provider callback handling, settlement accounting, refunds, voids, disputes, chargebacks and reconciliation are completed in `phase-37-39-card-lifecycle.md`.
