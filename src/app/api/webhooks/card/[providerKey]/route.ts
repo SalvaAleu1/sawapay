@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { apiError, handleApiError } from "@/lib/apiResponse";
 import { getCardProvider } from "@/lib/gateway/card/registry";
 import type { CardWebhookEvent } from "@/lib/gateway/card/types";
+import { recordCardProviderStateConflict } from "@/lib/gateway/card/anomalies";
 import {
   completeCardPaymentFromWebhook,
   markCardPaymentTerminalFromWebhook
@@ -63,10 +64,17 @@ export async function POST(
     } else if (event.eventType === "PAYMENT_SUCCEEDED") {
       const existing = await prisma.providerMovement.findFirst({
         where: { providerKey, providerReference: event.providerReference, flow: "COLLECTION" },
-        select: { providerStatus: true, transaction: { select: { status: true } } }
+        select: { providerStatus: true, transactionId: true, transaction: { select: { status: true } } }
       });
       if (existing?.transaction.status === "COMPLETED") {
         result = { outcome: "already_completed" };
+      } else if (existing?.transaction.status === "FAILED" || existing?.transaction.status === "CANCELLED") {
+        const caseRecord = await recordCardProviderStateConflict({
+          providerKey,
+          transactionId: existing.transactionId,
+          event
+        });
+        result = { outcome: "review_required", complianceCaseId: caseRecord?.id ?? null };
       } else if (existing?.providerStatus === "AMOUNT_OR_CURRENCY_MISMATCH") {
         result = { outcome: "review_required" };
       } else {
@@ -90,7 +98,22 @@ export async function POST(
       });
       result = { outcome: "pending" };
     } else if (event.eventType === "REFUND_SUCCEEDED") {
-      result = await completeCardRefundFromWebhook(providerKey, event);
+      const existing = await prisma.providerMovement.findFirst({
+        where: { providerKey, providerReference: event.providerReference, flow: "PAYOUT" },
+        select: { transactionId: true, transaction: { select: { status: true } } }
+      });
+      if (existing?.transaction.status === "COMPLETED") {
+        result = { outcome: "already_completed" };
+      } else if (existing?.transaction.status === "FAILED" || existing?.transaction.status === "CANCELLED") {
+        const caseRecord = await recordCardProviderStateConflict({
+          providerKey,
+          transactionId: existing.transactionId,
+          event
+        });
+        result = { outcome: "review_required", complianceCaseId: caseRecord?.id ?? null };
+      } else {
+        result = await completeCardRefundFromWebhook(providerKey, event);
+      }
     } else if (event.eventType === "REFUND_FAILED") {
       const existing = await prisma.providerMovement.findFirst({
         where: { providerKey, providerReference: event.providerReference, flow: "PAYOUT" },
