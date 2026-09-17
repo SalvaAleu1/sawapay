@@ -2,13 +2,15 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { apiError, apiSuccess, handleApiError } from "@/lib/apiResponse";
 import { beginHostedCardCheckout } from "@/lib/gateway/card/payments";
+import { enforceCardInitiationRateLimit } from "@/lib/gateway/card/rateLimit";
 
 export async function POST(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
   try {
     const { slug } = await params;
+    await enforceCardInitiationRateLimit(req, `payment-link:${slug}`);
     const link = await prisma.paymentLink.findUnique({
       where: { slug },
       include: { businessAccount: { include: { user: { select: { status: true } } } } }
