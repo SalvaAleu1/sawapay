@@ -102,7 +102,6 @@ export async function reconcileCardSettlementRecord(record: CardSettlementRecord
 export async function auditCardGatewayIntegrity(limit = 100) {
   const rows = await prisma.providerMovement.findMany({
     where: {
-      providerConfig: undefined,
       transaction: { providerKind: "CARD" }
     },
     include: {
