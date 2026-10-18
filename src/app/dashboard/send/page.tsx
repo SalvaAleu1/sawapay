@@ -9,7 +9,6 @@ const previewInitial: TransferPreviewState = {};
 const sendInitial: FormState = {};
 const field = "mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3.5 py-3 text-sm";
 function ReviewButton(){const {pending}=useFormStatus();return <button type="submit" disabled={pending} className="btn-primary w-full disabled:opacity-60">{pending?"Checking...":"Review transfer"}</button>;}
-function SendButton(){const {pending}=useFormStatus();return <button type="submit" disabled={pending} className="btn-primary w-full disabled:opacity-60">{pending?"Sending...":"Confirm and send"}</button>;}
 
 export default function SendMoneyPage() {
   const [previewState, previewAction] = useFormState(previewTransferAction, previewInitial);
@@ -85,6 +84,8 @@ export default function SendMoneyPage() {
               <button type="button" onClick={()=>{setStep(1);setConfirmPin("");setPinError("");}} className="btn-secondary w-full">Back</button>
             </>}
            {pinError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{pinError}</p>}
+           {sendState.error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{sendState.error}</p>}
+           {sendState.success && <p role="status" className="rounded-xl bg-brand-50 p-3 text-sm text-brand-800">{sendState.success}</p>}
           </form>
         </>
       )}
