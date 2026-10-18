@@ -35,6 +35,8 @@ function RegistrationForm(){
   const requestedBusiness=params.get("type")==="business";
   const [accountType,setAccountType]=useState<"PERSONAL"|"BUSINESS">(requestedBusiness?"BUSINESS":"PERSONAL");
   const [state,action]=useFormState(registerAction,initialState);
+  const [showPassword,setShowPassword]=useState(false);
+  const [showConfirmPassword,setShowConfirmPassword]=useState(false);
 
   return <div className="w-full">
     <div className="grid gap-3 sm:grid-cols-2">
@@ -107,8 +109,8 @@ function RegistrationForm(){
       <section className="card p-5 sm:p-6">
         <h2 className="text-base font-extrabold text-ink-950">Account security</h2>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          <div><label className="text-sm font-semibold text-ink-800">Password</label><input name="password" type="password" minLength={12} autoComplete="new-password" required className={field}/><p className="mt-1.5 text-xs text-ink-800/40">At least 12 characters with a letter and a number.</p></div>
-          <div><label className="text-sm font-semibold text-ink-800">Confirm password</label><input name="confirmPassword" type="password" minLength={12} autoComplete="new-password" required className={field}/></div>
+          <div><label htmlFor="register-password" className="text-sm font-semibold text-ink-800">Password</label><div className="relative mt-1.5"><input id="register-password" name="password" type={showPassword?"text":"password"} minLength={12} autoComplete="new-password" required className={field+" pr-16"}/><button type="button" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword?"Hide password":"Show password"} aria-pressed={showPassword} className="absolute inset-y-0 right-2 my-auto min-h-10 px-2 text-xs font-bold text-brand-700">{showPassword?"Hide":"Show"}</button></div><p className="mt-1.5 text-xs text-ink-800/40">At least 12 characters with a letter and a number.</p></div>
+          <div><label htmlFor="register-confirm-password" className="text-sm font-semibold text-ink-800">Confirm password</label><div className="relative mt-1.5"><input id="register-confirm-password" name="confirmPassword" type={showConfirmPassword?"text":"password"} minLength={12} autoComplete="new-password" required className={field+" pr-16"}/><button type="button" onClick={()=>setShowConfirmPassword(v=>!v)} aria-label={showConfirmPassword?"Hide confirmation password":"Show confirmation password"} aria-pressed={showConfirmPassword} className="absolute inset-y-0 right-2 my-auto min-h-10 px-2 text-xs font-bold text-brand-700">{showConfirmPassword?"Hide":"Show"}</button></div></div>
         </div>
         <label className="mt-5 flex items-start gap-3 rounded-xl bg-sand-50 p-4 text-sm leading-6 text-ink-800/65"><input name="registrationConsent" type="checkbox" required className="mt-1 h-4 w-4 shrink-0"/><span>I confirm these details are accurate and I am authorized to create this account. I understand SawaPay may require verification before financial features become available.</span></label>
       </section>
