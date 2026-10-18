@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import { previewTransferAction, sendMoneyAction, type FormState, type TransferPreviewState } from "@/app/actions/wallet";
 import { SUPPORTED_CURRENCIES } from "@/lib/currency";
@@ -14,7 +14,8 @@ function SendButton(){const {pending}=useFormStatus();return <button type="submi
 export default function SendMoneyPage() {
   const [previewState, previewAction] = useFormState(previewTransferAction, previewInitial);
   const [sendState, sendAction] = useFormState(sendMoneyAction, sendInitial);
-  const [step, setStep] = useState<0 | 1 | 2 | 3>(0);
+  const [step, setStep] = useState<0 | 1 | 2>(0);
+  const sendFormRef = useRef<HTMLFormElement>(null);
   const [description, setDescription] = useState("");
   const [firstPin, setFirstPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
@@ -30,7 +31,7 @@ export default function SendMoneyPage() {
     if (!/^\d{4}$/.test(confirmPin)) { setPinError("Re-enter your 4-digit PIN to confirm."); return; }
     if (firstPin !== confirmPin) { setPinError("The PINs do not match. Please enter them again."); setFirstPin(""); setConfirmPin(""); setStep(1); return; }
     setPinError("");
-    setStep(3);
+    sendFormRef.current?.requestSubmit();
   }
 
   return (
@@ -62,7 +63,7 @@ export default function SendMoneyPage() {
             </div>
             <p className="text-xs leading-5 text-ink-800/55">Check the recipient, amount, fee and total carefully. No money is sent at this stage.</p>
           </section>
-          <form action={sendAction} className="card space-y-4 p-4 sm:p-6">
+          <form ref={sendFormRef} action={sendAction} className="card space-y-4 p-4 sm:p-6">
             <input type="hidden" name="recipientAccountNumber" value={preview.recipientAccountNumber} />
             <input type="hidden" name="amount" value={preview.amount} />
             <input type="hidden" name="currencyCode" value={preview.currencyCode} />
@@ -83,14 +84,7 @@ export default function SendMoneyPage() {
               <button type="button" onClick={confirmPinMatch} className="btn-primary w-full">Verify PINs</button>
               <button type="button" onClick={()=>{setStep(1);setConfirmPin("");setPinError("");}} className="btn-secondary w-full">Back</button>
             </>}
-            {step === 3 && <>
-              <div className="rounded-xl bg-brand-50 p-4"><p className="font-bold text-brand-900">PINs match</p><p className="mt-1 text-sm leading-5 text-brand-900/70">Your transfer details have been reviewed. Confirm below to submit the transfer.</p></div>
-              {sendState.error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{sendState.error}</p>}
-              {sendState.success && <p role="status" className="rounded-xl bg-brand-50 p-3 text-sm text-brand-800">{sendState.success}</p>}
-              <SendButton />
-              <button type="button" onClick={()=>{setStep(2);setConfirmPin("");}} className="btn-secondary w-full">Cancel confirmation</button>
-            </>}
-            {pinError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{pinError}</p>}
+           {pinError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{pinError}</p>}
           </form>
         </>
       )}
