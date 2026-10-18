@@ -14,7 +14,7 @@ function SendButton(){const {pending}=useFormStatus();return <button type="submi
 export default function SendMoneyPage() {
   const [previewState, previewAction] = useFormState(previewTransferAction, previewInitial);
   const [sendState, sendAction] = useFormState(sendMoneyAction, sendInitial);
-  const [step, setStep] = useState<0 | 1 | 2>(0);
+  const [step, setStep] = useState<0 | 1 | 2 | 3>(0);
   const [description, setDescription] = useState("");
   const [firstPin, setFirstPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
@@ -30,7 +30,7 @@ export default function SendMoneyPage() {
     if (!/^\d{4}$/.test(confirmPin)) { setPinError("Re-enter your 4-digit PIN to confirm."); return; }
     if (firstPin !== confirmPin) { setPinError("The PINs do not match. Please enter them again."); setFirstPin(""); setConfirmPin(""); setStep(1); return; }
     setPinError("");
-    setStep(3 as 0 | 1 | 2);
+    setStep(3);
   }
 
   return (
@@ -72,19 +72,18 @@ export default function SendMoneyPage() {
               <label htmlFor="transfer-note" className="block text-sm font-semibold text-ink-800">Note <span className="font-normal text-ink-800/40">(optional)</span></label>
               <input id="transfer-note" value={description} onChange={(e)=>setDescription(e.target.value)} maxLength={280} className={field} />
               <button type="button" onClick={()=>setStep(1)} className="btn-primary w-full">Continue to PIN verification</button>
-              <button type="button" onClick={()=>{window.location.reload();}} className="btn-secondary w-full">Edit transfer details</button>
             </>}
             {step === 1 && <>
               <div><p className="text-xs font-bold uppercase tracking-wide text-brand-700">Final verification · 1 of 2</p><label htmlFor="transaction-pin-first" className="mt-2 block text-sm font-semibold text-ink-800">Enter transaction PIN</label><input id="transaction-pin-first" type="password" inputMode="numeric" pattern="[0-9]{4}" autoComplete="off" maxLength={4} value={firstPin} onChange={(e)=>setFirstPin(e.target.value.replace(/\D/g,"").slice(0,4))} required className={field + " tracking-[0.4em]"} /></div>
               <button type="button" onClick={continueToConfirmation} className="btn-primary w-full">Continue</button>
               <button type="button" onClick={()=>{setStep(0);setFirstPin("");setConfirmPin("");setPinError("");}} className="btn-secondary w-full">Back to review</button>
             </>}
-            {(step as number) === 2 && <>
+            {step === 2 && <>
               <div><p className="text-xs font-bold uppercase tracking-wide text-brand-700">Final verification · 2 of 2</p><label htmlFor="transaction-pin-confirm" className="mt-2 block text-sm font-semibold text-ink-800">Confirm transaction PIN</label><input id="transaction-pin-confirm" type="password" inputMode="numeric" pattern="[0-9]{4}" autoComplete="off" maxLength={4} value={confirmPin} onChange={(e)=>setConfirmPin(e.target.value.replace(/\D/g,"").slice(0,4))} required className={field + " tracking-[0.4em]"} /></div>
               <button type="button" onClick={confirmPinMatch} className="btn-primary w-full">Verify PINs</button>
               <button type="button" onClick={()=>{setStep(1);setConfirmPin("");setPinError("");}} className="btn-secondary w-full">Back</button>
             </>}
-            {(step as number) === 3 && <>
+            {step === 3 && <>
               <div className="rounded-xl bg-brand-50 p-4"><p className="font-bold text-brand-900">PINs match</p><p className="mt-1 text-sm leading-5 text-brand-900/70">Your transfer details have been reviewed. Confirm below to submit the transfer.</p></div>
               {sendState.error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{sendState.error}</p>}
               {sendState.success && <p role="status" className="rounded-xl bg-brand-50 p-3 text-sm text-brand-800">{sendState.success}</p>}
