@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useFormState, useFormStatus } from "react-dom";
 import Link from "next/link";
@@ -16,12 +16,13 @@ function ResetForm() {
   const params = useSearchParams();
   const token = params.get("token") ?? "";
   const [state, action] = useFormState(resetPasswordAction, initialState);
+  const [showPassword, setShowPassword] = useState(false);
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="token" value={token} />
       <div>
-        <label className="text-sm font-semibold text-ink-800">New password</label>
-        <input name="password" type="password" autoComplete="new-password" minLength={10} required className="mt-1.5 w-full rounded-xl border border-black/10 px-3.5 py-3 text-sm" />
+        <label htmlFor="reset-password" className="text-sm font-semibold text-ink-800">New password</label>
+        <div className="relative mt-1.5"><input id="reset-password" name="password" type={showPassword ? "text" : "password"} autoComplete="new-password" minLength={10} required className="w-full rounded-xl border border-black/10 px-3.5 py-3 pr-20 text-sm" /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} className="absolute inset-y-0 right-2 my-auto min-h-10 px-2 text-xs font-bold text-brand-700">{showPassword ? "Hide" : "Show"}</button></div>
       </div>
       {state.error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{state.error}</p>}
       {state.success && <p className="rounded-xl bg-brand-50 p-3 text-sm text-brand-800">{state.success}</p>}
