@@ -2,21 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireCurrentUserOrRedirect, logoutAction } from "@/app/actions/auth";
 import Brand from "@/components/Brand";
+import DashboardNavigation from "@/components/dashboard/DashboardNavigation";
 
-const navItems = [
-  ["/dashboard", "Overview"],
-  ["/dashboard/send", "Send"],
-  ["/dashboard/receive", "Receive"],
-  ["/dashboard/pay", "Pay"],
-  ["/dashboard/deposit", "Add money"],
-  ["/dashboard/withdraw", "Withdraw"],
-  ["/dashboard/exchange", "Exchange"],
-  ["/dashboard/transactions", "Transactions"],
-  ["/dashboard/notifications", "Notifications"],
-  ["/dashboard/kyc", "Verification"],
-  ["/dashboard/support", "Support"],
-  ["/dashboard/settings", "Settings"]
-] as const;
+
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await requireCurrentUserOrRedirect();
@@ -34,16 +22,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
           </div>
         </div>
       </header>
-      <div className="container-page grid gap-6 py-6 lg:grid-cols-[220px_1fr] lg:py-8">
-        <aside>
-          <nav className="flex gap-1 overflow-x-auto rounded-2xl border border-black/5 bg-white p-2 shadow-sm lg:sticky lg:top-24 lg:flex-col lg:overflow-visible">
-            {navItems.map(([href,label]) => (
-              <Link key={href} href={href} className="whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-semibold text-ink-800/65 transition hover:bg-brand-50 hover:text-brand-800">
-                {label}
-              </Link>
-            ))}
-          </nav>
-        </aside>
+      <div className="container-page min-w-0 py-3 sm:py-5 lg:py-8">
+        <div className="mb-4 min-w-0 lg:mb-6">
+          <DashboardNavigation />
+        </div>
         <main className="min-w-0">{children}</main>
       </div>
     </div>
