@@ -85,8 +85,13 @@ export async function openCardDispute(providerKey: string, event: CardWebhookEve
     throw new LedgerError("CARD_PAYMENT_NOT_FOUND", "Disputed card payment was not found.");
   }
   const original = movement.transaction;
+  // Keep the nullable database field narrowed before passing it to Prisma's unique selector.
+  const merchantAccountId = original.merchantAccountId;
+  if (!merchantAccountId) {
+    throw new LedgerError("CARD_PAYMENT_NOT_FOUND", "Disputed card payment has no merchant account.");
+  }
   const business = await prisma.businessAccount.findUnique({
-    where: { id: original.merchantAccountId }
+    where: { id: merchantAccountId }
   });
   if (!business) throw new LedgerError("MERCHANT_NOT_FOUND", "Merchant account was not found.");
 
