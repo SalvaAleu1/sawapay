@@ -1,6 +1,20 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
+
+export const metadata: Metadata = {
+  title: "Pricing & Payment Fees",
+  description: "Review SawaPay pricing information for personal payments, business collection, and developer payment services.",
+  alternates: { canonical: "/pricing" },
+  openGraph: {
+    title: "Pricing & Payment Fees",
+    description: "Review SawaPay pricing information for personal payments, business collection, and developer payment services.",
+    url: "https://sawapay.ltd/pricing",
+    siteName: "SawaPay",
+    type: "website"
+  }
+};
 
 export default function PricingPage() {
   return (
