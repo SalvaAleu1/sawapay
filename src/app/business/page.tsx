@@ -1,6 +1,20 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
+
+export const metadata: Metadata = {
+  title: "Business Payments, Payment Links & QR",
+  description: "Help customers pay with SawaPay business tools, including payment links, QR payments, hosted checkout, and a business dashboard.",
+  alternates: { canonical: "/business" },
+  openGraph: {
+    title: "Business Payments, Payment Links & QR",
+    description: "Help customers pay with SawaPay business tools, including payment links, QR payments, hosted checkout, and a business dashboard.",
+    url: "https://sawapay.ltd/business",
+    siteName: "SawaPay",
+    type: "website"
+  }
+};
 
 const features = [
   ["Payment links", "Create payment pages you can share with customers."],
