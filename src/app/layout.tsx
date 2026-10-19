@@ -1,18 +1,62 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
+const siteUrl = "https://sawapay.ltd";
+
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export const metadata: Metadata = {
-  title: "SawaPay — Simpler money for a connected Africa",
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: "SawaPay | Digital Wallet, Business Payments & Payment APIs",
+    template: "%s | SawaPay"
+  },
   description:
-    "SawaPay is a digital wallet and payments platform for South Sudan and East Africa: send, receive, exchange, and accept money in one secure place.",
-  metadataBase: process.env.APP_URL ? new URL(process.env.APP_URL) : undefined,
+    "Manage digital payments with SawaPay. Explore wallet transfers, business payment collection, hosted checkout, and developer APIs in one platform.",
+  applicationName: "SawaPay",
+  keywords: [
+    "SawaPay",
+    "digital wallet",
+    "digital payments",
+    "online payments",
+    "money transfers",
+    "business payments",
+    "payment links",
+    "QR payments",
+    "hosted checkout",
+    "payment gateway",
+    "payment API",
+    "developer payment integration",
+    "merchant payments"
+  ],
+  alternates: {
+    canonical: "/"
+  },
   openGraph: {
-    title: "SawaPay — Simpler money for a connected Africa",
+    title: "SawaPay | Digital Wallet, Business Payments & Payment APIs",
     description:
-      "Send, receive, exchange, and accept money through one secure SawaPay platform.",
-    type: "website"
+      "One platform for digital wallet services, business payment collection, hosted checkout, and developer payment integrations.",
+    url: siteUrl,
+    siteName: "SawaPay",
+    type: "website",
+    locale: "en_US"
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "SawaPay | Digital Wallet, Business Payments & Payment APIs",
+    description:
+      "Explore digital wallet services, business payments, hosted checkout, and developer payment integrations with SawaPay."
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1
+    }
   }
 };
 
