@@ -1,6 +1,20 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
+
+export const metadata: Metadata = {
+  title: "Digital Wallet & Personal Payments",
+  description: "Explore SawaPay personal wallet tools for sending and receiving money, managing supported currency balances, and paying businesses.",
+  alternates: { canonical: "/personal" },
+  openGraph: {
+    title: "Digital Wallet & Personal Payments",
+    description: "Explore SawaPay personal wallet tools for sending and receiving money, managing supported currency balances, and paying businesses.",
+    url: "https://sawapay.ltd/personal",
+    siteName: "SawaPay",
+    type: "website"
+  }
+};
 
 const features = [
   ["Send and receive", "Move money between SawaPay accounts with a clear review step before confirmation."],
