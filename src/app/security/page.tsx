@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
@@ -10,6 +11,19 @@ const measures = [
   ["Payment confirmation", "External payment movements are not treated as successful until the connected payment flow confirms them."],
   ["Abuse protection", "Authentication and developer endpoints include rate limits and lockout controls against repeated attempts."]
 ];
+
+export const metadata: Metadata = {
+  title: "Account Security & Payment Protection",
+  description: "Learn about SawaPay account verification, transaction PIN controls, sign-in protections, and payment activity records.",
+  alternates: { canonical: "/security" },
+  openGraph: {
+    title: "Account Security & Payment Protection",
+    description: "Learn about SawaPay account verification, transaction PIN controls, sign-in protections, and payment activity records.",
+    url: "https://sawapay.ltd/security",
+    siteName: "SawaPay",
+    type: "website"
+  }
+};
 
 export default function SecurityPage() {
   return (
