@@ -1,6 +1,20 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
+
+export const metadata: Metadata = {
+  title: "Payment API & Developer Integration",
+  description: "Integrate SawaPay into your product with developer APIs, hosted checkout, scoped API keys, and payment webhooks for supported flows.",
+  alternates: { canonical: "/developers" },
+  openGraph: {
+    title: "Payment API & Developer Integration",
+    description: "Integrate SawaPay into your product with developer APIs, hosted checkout, scoped API keys, and payment webhooks for supported flows.",
+    url: "https://sawapay.ltd/developers",
+    siteName: "SawaPay",
+    type: "website"
+  }
+};
 
 const capabilities = [
   ["Cards + SawaPay Wallet", "Use one SawaPay checkout integration to accept SawaPay Wallet and card payments whenever an approved card-acquiring route is enabled for the merchant."],
