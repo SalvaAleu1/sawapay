@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 const siteUrl = "https://sawapay.ltd";
-const brandLogo = "/file_0000000088f4820a95add0b8bd437eac.png";
+const brandLogo = "https://raw.githubusercontent.com/SalvaAleu1/sawapay/main/file_0000000088f4820a95add0b8bd437eac.png";
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
@@ -35,9 +35,7 @@ export const metadata: Metadata = {
     shortcut: [{ url: brandLogo, type: "image/png" }],
     apple: [{ url: brandLogo, type: "image/png" }]
   },
-  alternates: {
-    canonical: "/"
-  },
+  alternates: { canonical: "/" },
   openGraph: {
     title: "SawaPay | Digital Wallet, Business Payments & Payment APIs",
     description:
@@ -46,7 +44,7 @@ export const metadata: Metadata = {
     siteName: "SawaPay",
     type: "website",
     locale: "en_US",
-    images: [{ url: brandLogo, width: 1024, height: 1024, alt: "SawaPay interlocking S and P brand symbol" }]
+    images: [{ url: brandLogo, width: 1024, height: 1024, alt: "SawaPay brand symbol" }]
   },
   twitter: {
     card: "summary_large_image",
