@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 const siteUrl = "https://sawapay.ltd";
+const brandLogo = "/file_0000000088f4820a95add0b8bd437eac.png";
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
@@ -29,6 +30,11 @@ export const metadata: Metadata = {
     "developer payment integration",
     "merchant payments"
   ],
+  icons: {
+    icon: [{ url: brandLogo, type: "image/png" }],
+    shortcut: [{ url: brandLogo, type: "image/png" }],
+    apple: [{ url: brandLogo, type: "image/png" }]
+  },
   alternates: {
     canonical: "/"
   },
@@ -39,13 +45,15 @@ export const metadata: Metadata = {
     url: siteUrl,
     siteName: "SawaPay",
     type: "website",
-    locale: "en_US"
+    locale: "en_US",
+    images: [{ url: brandLogo, width: 1024, height: 1024, alt: "SawaPay interlocking S and P brand symbol" }]
   },
   twitter: {
     card: "summary_large_image",
     title: "SawaPay | Digital Wallet, Business Payments & Payment APIs",
     description:
-      "Explore digital wallet services, business payments, hosted checkout, and developer payment integrations with SawaPay."
+      "Explore digital wallet services, business payments, hosted checkout, and developer payment integrations with SawaPay.",
+    images: [brandLogo]
   },
   robots: {
     index: true,
