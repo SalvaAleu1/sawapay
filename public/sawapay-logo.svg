@@ -1,7 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
-  <title id="title">SawaPay interlocking S and P symbol</title>
-  <rect width="128" height="128" rx="26" fill="#071426"/>
-  <path d="M78 24H49c-17 0-27 10-27 24 0 13 9 20 24 24l17 5c8 2 11 5 11 10 0 6-5 10-14 10H24v-17h35c3 0 5-1 5-3 0-2-2-3-6-4l-17-5C24 63 12 53 12 37 12 17 28 5 49 5h29z" fill="#08A66A" transform="translate(7 12) scale(.86)"/>
-  <path d="M53 18h27c22 0 36 13 36 33s-14 33-36 33H65v26H45V65h35c10 0 16-5 16-14s-6-14-16-14H53z" fill="#1684F8"/>
-  <path d="M45 65h20v21H45z" fill="#071426"/>
+  <title id="title">SawaPay interlocking S and P logo</title>
+  <defs>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0754E8"/>
+      <stop offset="1" stop-color="#0750D8"/>
+    </linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#08A65C"/>
+      <stop offset="1" stop-color="#008D4B"/>
+    </linearGradient>
+  </defs>
+  <!-- The green P sits behind the blue S; the SVG canvas stays transparent. -->
+  <path fill="url(#green)" d="M45 18h42c22 0 35 13 35 33 0 19-13 33-35 33H65v26H39V62h48c8 0 13-4 13-11s-5-11-13-11H45z"/>
+  <path fill="url(#blue)" d="M100 7H51C27 7 12 21 12 42c0 15 10 25 28 32l34 13c10 4 15 8 15 15 0 8-7 13-18 13H25v-22h43c4 0 6-1 6-3s-3-3-8-5L36 72C17 65 5 53 5 36 5 13 24 0 51 0h49z" transform="translate(8 8) scale(.9)"/>
 </svg>
